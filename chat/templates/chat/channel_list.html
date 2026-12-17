@@ -1,0 +1,280 @@
+{% extends 'chat/base.html' %}
+{% load chat_extras %}
+
+{% block title %}Channels - Flack{% endblock %}
+
+{% block content %}
+<!-- User Profile Header -->
+<div
+    style="background: linear-gradient(to right, rgba(0,0,0,0.3), rgba(0,0,0,0.1)); padding: 20px; border-radius: 12px; margin-bottom: 30px; display: flex; align-items: center; justify-content: space-between;">
+    <div style="display: flex; align-items: center; gap: 15px;">
+        <a href="{% url 'profile_settings' %}" class="profile-avatar-link" title="Edit profile"
+            style="position: relative; display: inline-block; text-decoration: none;">
+            {% if user.status.avatar %}
+            <img src="{{ user.status.avatar.url }}" alt="{{ user.username }}"
+                style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary-color);">
+            {% elif user.status.avatar_preset %}
+            <img src="/static/chat/images/avatars/{{ user.status.avatar_preset }}.png" alt="{{ user.username }}"
+                style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover; border: 2px solid var(--primary-color);">
+            {% else %}
+            <div
+                style="width: 50px; height: 50px; border-radius: 50%; background: var(--gradient-primary); display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 1.2rem; border: 2px solid var(--primary-color);">
+                {{ user.username|first|upper }}
+            </div>
+            {% endif %}
+            <span class="presence-dot-overlay status-online" data-user-id="{{ user.id }}"
+                style="width: 12px; height: 12px; border: 2px solid var(--bg-dark);"></span>
+        </a>
+
+        <div>
+            <div style="font-weight: bold; font-size: 1.2rem; display: flex; align-items: center; gap: 8px;">
+                {{ user.username }}
+                {% if user.is_superuser %}
+                <span class="badge badge-admin" style="font-size: 0.6em;">ADMIN</span>
+                {% endif %}
+            </div>
+            {% if user.status.status_message or user.status.status_emoji %}
+            <div style="color: var(--text-soft); font-size: 0.9em; margin-top: 4px;">
+                {{ user.status.status_emoji|default:'' }} {{ user.status.status_message|default:'' }}
+            </div>
+            {% else %}
+            <div style="color: var(--border-subtle-hover); font-size: 0.8em; margin-top: 4px; font-style: italic;">No status set</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="text-align: right; display: flex; flex-direction: column; gap: 5px;">
+        <div style="font-size: 0.8em;">
+            <a href="{% url 'bookmarks' %}" style="margin-right: 10px; color: var(--text-soft);">🔖 Bookmarks</a>
+            {% if user.is_superuser %}
+            <a href="{% url 'custom_admin' %}" style="margin-right: 10px; color: var(--pinned-color);">Admin</a>
+            {% endif %}
+            {# Django 5.x LogoutView only accepts POST. #}
+            <form method="post" action="{% url 'logout' %}" style="display: inline; margin: 0;">
+                {% csrf_token %}
+                <button type="submit" style="background: none; border: none; padding: 0; font: inherit; cursor: pointer; color: var(--text-soft);">Logout</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Main Content Header -->
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+        <h1 style="font-size: 1.5rem; margin: 0;">Your Channels</h1>
+    </div>
+</div>
+
+<div style="margin-bottom: 20px;">
+    <form action="{% url 'search_messages' %}" method="get" style="margin-bottom: 10px;">
+        <input type="text" id="sidebar-search-input" name="q" placeholder="Search channels or messages..."
+            autocomplete="off"
+            style="width: 100%; padding: 16px; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--surface); color: #fff; font-size: 16px;">
+    </form>
+    <div style="display:flex; gap:8px; align-items:stretch;">
+        <a href="{% url 'create_channel' %}" class="btn-secondary"
+            style="flex:1; text-align:center;">+ Create New Channel</a>
+        <a href="{% url 'request_group_access' %}" class="btn-outline"
+            title="Request group access" aria-label="Request group access"
+            style="display:flex; align-items:center; justify-content:center; padding:0 14px; font-size:1.2rem; text-decoration:none;">👥</a>
+    </div>
+</div>
+
+
+<div class="channel-section">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="font-size: 1.1em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Channels</h2>
+    </div>
+    {% if channels %}
+    <ul id="channel-list">
+        {% for channel in channels %}
+        <li class="nav-item" data-name="{{ channel.name|lower }}" data-channel-id="{{ channel.id }}">
+            <a href="{% url 'chat_room' channel.id %}" style="display: block; width: 100%;">
+                # {{ channel.name }}
+                {% if channel.group %}
+                <span style="font-size: 0.8em; color: var(--text-muted); float: right;">{{ channel.group.name }}</span>
+                {% endif %}
+                {% if channel.id not in muted_channel_ids %}
+                {% with n=unread_counts|get_item:channel.id %}
+                <span class="unread-badge" data-unread-badge="{{ channel.id }}"{% if not n %} hidden{% endif %}>{{ n|default:0 }}</span>
+                {% endwith %}
+                {% endif %}
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p style="color: var(--border-subtle-hover); font-style: italic;">No public channels.</p>
+    {% endif %}
+</div>
+
+<div class="channel-section" style="margin-top: 30px;">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="font-size: 1.1em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Direct Messages</h2>
+        <button onclick="openDmModal()"
+            style="background:none; border:none; color:var(--primary-color); cursor:pointer; font-size:1.2em;"
+            title="New Message">+</button>
+    </div>
+    <ul id="dm-list">
+        {% for dm in dms %}
+        <li class="nav-item" data-name="{{ dm|get_dm_user:request.user|lower }}" data-channel-id="{{ dm.id }}" style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="{% url 'chat_room' dm.id %}" style="display: flex; align-items: center; gap: 8px; flex: 1;">
+                {% with other_user=dm|get_dm_user:request.user %}
+                <span data-user-id="{{ other_user.id }}"
+                    class="presence-dot {% if other_user|is_online %}status-online{% else %}status-offline{% endif %}"></span>
+                <span class="user-hover" data-user-id="{{ other_user.id }}">{{ other_user.username }}</span>
+                {% if other_user.status.status_emoji %}
+                <span title="{{ other_user.status.status_message|default:'' }}"
+                    style="font-size: 0.8em; margin-left: 5px;">{{ other_user.status.status_emoji }}</span>
+                {% endif %}
+                {% endwith %}
+                {% if dm.id not in muted_channel_ids %}
+                {% with n=unread_counts|get_item:dm.id %}
+                <span class="unread-badge" data-unread-badge="{{ dm.id }}"{% if not n %} hidden{% endif %}>{{ n|default:0 }}</span>
+                {% endwith %}
+                {% endif %}
+            </a>
+            <form method="post" action="{% url 'delete_channel' dm.id %}" style="margin: 0;"
+                  onsubmit="return confirm('Delete this conversation?');">
+                {% csrf_token %}
+                <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; padding: 5px;" title="Delete conversation">✕</button>
+            </form>
+        </li>
+        {% empty %}
+        <li id="no-dms-placeholder" class="nav-item" style="color: var(--border-subtle-hover); font-style: italic;">No direct messages yet.</li>
+        {% endfor %}
+    </ul>
+</div>
+
+<div class="channel-section" style="margin-top: 30px;">
+    <h2 style="font-size: 1.1em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Contacts</h2>
+    <ul id="contact-list">
+        {% for c in contacts %}
+        <li class="nav-item" data-name="{{ c.contact_user.username|lower }}" style="display: flex; justify-content: space-between; align-items: center;">
+            <a href="{% url 'start_dm' c.contact_user.id %}" style="display: flex; align-items: center; gap: 8px; flex: 1;">
+                <span data-user-id="{{ c.contact_user.id }}"
+                    class="presence-dot {% if c.contact_user|is_online %}status-online{% else %}status-offline{% endif %}"></span>
+                <span class="user-hover" data-user-id="{{ c.contact_user.id }}">{{ c.contact_user.username }}</span>
+            </a>
+            <form method="post" action="{% url 'toggle_contact' c.contact_user.id %}" style="margin: 0;">
+                {% csrf_token %}
+                <button type="submit" style="background: none; border: none; color: var(--warning-color); cursor: pointer; padding: 5px;" title="Remove from contacts">★</button>
+            </form>
+        </li>
+        {% empty %}
+        <li class="nav-item" style="color: var(--border-subtle-hover); font-style: italic;">No contacts saved yet.</li>
+        {% endfor %}
+    </ul>
+</div>
+
+<!-- Start DM Modal -->
+<div id="dm-modal"
+    style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:2000;">
+    <div
+        style="position:relative; width: 400px; max-width: 90vw; margin: 80px auto; background: var(--bg-dark); padding: 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
+        <button onclick="document.getElementById('dm-modal').style.display='none'"
+            style="position:absolute; top:10px; right:15px; background:none; border:none; color:var(--text-soft); font-size:1.5rem; cursor:pointer;">&times;</button>
+        <h3 style="margin-top:0;">New Message</h3>
+        <p style="color:var(--text-soft); font-size:0.9em;">Select a user to message:</p>
+        <input type="text" id="dm-search" placeholder="Search users..." autocomplete="off"
+            style="width:100%; box-sizing:border-box; margin-bottom:10px;">
+        <div style="max-height: 300px; overflow-y: auto;">
+            {% for u in users %}
+            <div class="dm-user-row" data-username="{{ u.username|lower }}">
+            <a href="{% url 'start_dm' u.id %}"
+                style="display:block; padding: 10px; color:white;">
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <div style="position: relative;">
+                        {% if u.status.avatar %}
+                        <img src="{{ u.status.avatar.url }}"
+                            style="width:30px; height:30px; border-radius: 50%; object-fit: cover;">
+                        {% elif u.status.avatar_preset %}
+                        <img src="/static/chat/images/avatars/{{ u.status.avatar_preset }}.png"
+                            style="width:30px; height:30px; border-radius: 50%; object-fit: cover;">
+                        {% else %}
+                        <div
+                            style="width:30px; height:30px; background: var(--primary-color); border-radius: 50%; display:flex; align-items:center; justify-content:center; font-weight:bold;">
+                            {{ u.username|first|upper }}
+                        </div>
+                        {% endif %}
+                        {% if u|is_online %}
+                        <div
+                            style="position:absolute; bottom:0; right:0; width:8px; height:8px; background:var(--online-color); border-radius:50%; border:1px solid var(--bg-dark);">
+                        </div>
+                        {% endif %}
+                    </div>
+                    {{ u.username }}
+                </div>
+            </a>
+            <form method="post" action="{% url 'toggle_contact' u.id %}" style="margin:0; line-height:0;">
+                {% csrf_token %}
+                <button type="submit"
+                    title="{% if u.id in contact_ids %}Remove from contacts{% else %}Add to contacts{% endif %}"
+                    style="background:none; border:none; cursor:pointer; font-size:1.2em; padding:4px 6px; color:{% if u.id in contact_ids %}var(--warning-color){% else %}var(--border-subtle-hover){% endif %};">
+                    {% if u.id in contact_ids %}★{% else %}☆{% endif %}
+                </button>
+            </form>
+            </div>
+            {% endfor %}
+            <div id="dm-no-results" style="display:none; color:var(--text-soft); padding:14px; text-align:center;">
+                No users found.
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<script>
+    // Open the "New Message" modal, reset its search filter and focus the box.
+    function openDmModal() {
+        const modal = document.getElementById('dm-modal');
+        if (!modal) return;
+        modal.style.display = 'block';
+        const search = document.getElementById('dm-search');
+        if (search) {
+            search.value = '';
+            filterDmUsers('');
+            setTimeout(() => search.focus(), 50);
+        }
+    }
+
+    // Show only DM users whose username contains the term.
+    function filterDmUsers(term) {
+        term = (term || '').toLowerCase().trim();
+        let visible = 0;
+        document.querySelectorAll('.dm-user-row').forEach(row => {
+            const name = row.getAttribute('data-username') || '';
+            const show = name.includes(term);
+            row.style.display = show ? '' : 'none';
+            if (show) visible++;
+        });
+        const noRes = document.getElementById('dm-no-results');
+        if (noRes) noRes.style.display = visible === 0 ? 'block' : 'none';
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const dmSearch = document.getElementById('dm-search');
+        if (dmSearch) {
+            dmSearch.addEventListener('input', e => filterDmUsers(e.target.value));
+        }
+
+        const searchInput = document.getElementById('sidebar-search-input');
+        if (searchInput) {
+            searchInput.addEventListener('input', function (e) {
+                const term = e.target.value.toLowerCase();
+                const items = document.querySelectorAll('.nav-item');
+
+                items.forEach(item => {
+                    const name = item.getAttribute('data-name');
+                    if (name.includes(term)) {
+                        item.style.display = '';
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+            });
+        }
+    });
+</script>
+{% endblock %}

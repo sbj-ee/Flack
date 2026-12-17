@@ -1,0 +1,91 @@
+{% extends 'chat/base.html' %}
+{% load static %}
+
+{% block title %}Register - Flack{% endblock %}
+
+{% block container_class %}login-container{% endblock %}
+
+{% block content %}
+<h1>Join Flack</h1>
+<form method="post" class="auth-form" novalidate>
+    {% csrf_token %}
+    {% if invite_token %}
+    <input type="hidden" name="invite" value="{{ invite_token }}">
+    <p class="invite-note" data-invite-note>You're joining with an invite link.</p>
+    {% endif %}
+
+    {% if form.errors %}
+    <div class="password-error-banner" role="alert" data-password-error id="register-error">
+        {% if password_errors %}
+        <strong>Could not create your account: the password doesn't meet the requirements.</strong>
+        {% else %}
+        <strong>Could not create your account.</strong>
+        {% endif %}
+        <ul>
+            {% for err in password_errors %}<li>{{ err }}</li>{% endfor %}
+            {% for field in form %}{% for err in field.errors %}{% if field.name != 'password1' and field.name != 'password2' %}<li>{{ field.label }}: {{ err }}</li>{% elif field.name == 'password2' and err not in password_errors and err not in form.password1.errors %}<li>{{ err }}</li>{% endif %}{% endfor %}{% endfor %}
+            {% for err in form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
+        </ul>
+        <p>Your other details were kept. {% if password_errors %}Enter a different password and click Create Account again.{% else %}Fix the problem above and try again.{% endif %}</p>
+    </div>
+    {% endif %}
+
+    <p>
+        <label for="{{ form.username.id_for_label }}">Username:</label>
+        {{ form.username }}
+        {{ form.username.errors }}
+        <span class="helptext">{{ form.username.help_text }}</span>
+    </p>
+
+    <p>
+        <label for="{{ form.password1.id_for_label }}">Password:</label>
+        <input type="password" name="password1" id="id_password1" autocomplete="new-password" required
+            aria-describedby="register-password-rules"{% if form.password1.errors %} aria-invalid="true" class="input-invalid" data-password-focus{% endif %}>
+        {% include 'chat/_password_rules.html' with rules_id='register-password-rules' rules_for='id_password1' %}
+        {{ form.password1.errors }}
+    </p>
+
+    <p>
+        <label for="{{ form.password2.id_for_label }}">Password confirmation:</label>
+        <input type="password" name="password2" id="id_password2" autocomplete="new-password" required{% if form.password2.errors %} aria-invalid="true" class="input-invalid"{% endif %}>
+        <span class="helptext">Enter the same password as before, for verification.</span>
+        {{ form.password2.errors }}
+    </p>
+
+    <p>
+        <label for="{{ form.birth_date.id_for_label }}">Date of birth:</label>
+        {{ form.birth_date }}
+        {{ form.birth_date.errors }}
+    </p>
+
+    <p>
+        <label for="{{ form.gender.id_for_label }}">Gender:</label>
+        {{ form.gender }}
+        {{ form.gender.errors }}
+    </p>
+
+    <p>
+        <label for="{{ form.city.id_for_label }}">City:</label>
+        {{ form.city }}
+        {{ form.city.errors }}
+    </p>
+
+    <p>
+        <label for="{{ form.state.id_for_label }}">State:</label>
+        {{ form.state }}
+        {{ form.state.errors }}
+    </p>
+
+    <p>
+        {{ form.age_acknowledgment }}
+        <label for="{{ form.age_acknowledgment.id_for_label }}">{{ form.age_acknowledgment.label }}</label>
+        {{ form.age_acknowledgment.errors }}
+    </p>
+
+    <button type="submit">Create Account</button>
+</form>
+<p style="margin-top: 20px; text-align: center;">
+    Already have an account? <a href="{% url 'login' %}" style="color: var(--primary-color);">Login here</a>
+</p>
+<script src="{% static 'chat/password_rules.js' %}?v=1"></script>
+{% endblock %}

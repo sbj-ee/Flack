@@ -1,0 +1,29 @@
+{% extends 'chat/base.html' %}
+
+{% block title %}Age Verification - Flack{% endblock %}
+
+{% block container_class %}login-container{% endblock %}
+
+{% block content %}
+{% if declined %}
+    <h1>Access Restricted</h1>
+    <p style="text-align: center; color: var(--text-main); margin-top: 16px;">
+        You must be at least 21 years old to use Flack. Please come back when
+        you meet the age requirement.
+    </p>
+{% else %}
+    <h1>Are you 21 or older?</h1>
+    <p style="text-align: center; color: var(--text-main); margin: 16px 0 24px;">
+        You must be at least 21 years old to enter Flack.
+    </p>
+    <form method="post" action="{% url 'age_gate' %}" class="auth-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" name="confirm" value="yes">Yes, I am 21 or older</button>
+        <button type="submit" name="confirm" value="no"
+                style="margin-top: 10px; background: var(--border-subtle-hover);">
+            No, I am under 21
+        </button>
+    </form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends 'chat/base.html' %}
+
+{% block title %}Create Channel - Flack{% endblock %}
+
+{% block container_class %}login-container{% endblock %}
+
+{% block content %}
+<h1>Create Channel</h1>
+<form method="post" class="auth-form">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div style="text-align: left;">
+        <label style="display:block; margin-bottom:5px;">Channel Name</label>
+        {{ form.name }}
+        {{ form.name.errors }}
+    </div>
+
+    <div style="text-align: left; margin: 10px 0;">
+        <label style="display:block; margin-bottom:5px;">Topic (Optional)</label>
+        {{ form.topic }}
+        <small style="color: var(--text-muted); display:block; margin-top:5px;">A brief description of the channel's purpose.</small>
+    </div>
+
+    <div style="text-align: left; margin-bottom: 20px;">
+        <label style="display:block; margin-bottom:5px;">Group (Optional)</label>
+        {{ form.group }}
+        {{ form.group.errors }}
+        <small style="color: var(--text-muted); display:block; margin-top:5px;">You can restrict the channel to a group you belong
+            to; only members of that group can access it.</small>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 10px;">
+        <button type="submit" style="flex: 1;">Create</button>
+        <a href="{% url 'channel_list' %}" class="btn-secondary" style="text-align:center;">Cancel</a>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,116 @@
+{% load chat_extras %}
+<div class="message {% if message.is_pinned %}pinned-message{% endif %}" id="message-{{ message.id }}" data-day="{{ message.timestamp|day_key:user_timezone }}">
+    <div style="display:flex; justify-content:space-between; width:100%;">
+        <div style="flex-grow: 1; margin-right: 15px; min-width: 0;">
+            <strong class="message-meta" style="display:flex; align-items:center; gap:8px; margin-bottom:5px;">
+                {% if message.user.status.avatar or message.user.status.avatar_preset %}
+                <div style="position:relative;">
+                    {% if message.user.status.avatar %}
+                    <img src="{{ message.user.status.avatar.url }}" alt="{{ message.user.username }}"
+                        style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover;">
+                    {% else %}
+                    <img src="/static/chat/images/avatars/{{ message.user.status.avatar_preset }}.png"
+                        alt="{{ message.user.username }}"
+                        style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover;">
+                    {% endif %}
+                    <span
+                        class="presence-dot-overlay {% if message.user|is_online %}status-online{% else %}status-offline{% endif %}"
+                        data-user-id="{{ message.user.id }}"></span>
+                </div>
+                {% else %}
+                <span
+                    class="presence-dot-small {% if message.user|is_online %}status-online{% else %}status-offline{% endif %}"
+                    data-user-id="{{ message.user.id }}"></span>
+                {% endif %}
+                <span class="user-hover" data-user-id="{{ message.user.id }}">{{ message.user.username }}</span>
+                {% if message.user.status.status_emoji %}
+                <span title="{{ message.user.status.status_message|default:'' }}"
+                    style="font-size: 0.9em; cursor: help;">{{ message.user.status.status_emoji }}</span>
+                {% endif %}
+
+                {% if message.user.is_superuser %}
+                <span class="badge badge-admin" title="Administrator">ADMIN</span>
+                {% elif message.user.is_staff %}
+                <span class="badge badge-mod" title="Moderator">MOD</span>
+                {% endif %}
+
+                {% if message.is_edited %} <span class="edited-tag" title="Edited {{ message.updated_at|utc_full }}">(edited)</span>{% endif %}
+                {% if message.is_pinned %} <span class="pin-icon">📌 Pinned</span>{% endif %}
+                <time class="message-time local-time" datetime="{{ message.timestamp|utc_iso }}" data-time-format="smart" title="{{ message.timestamp|utc_full }}" style="font-size:0.75em; color:var(--text-soft); font-weight:normal; cursor:default;">{{ message.timestamp|utc_time }}</time>
+            </strong>
+            <span class="message-content">{{ message.content }}</span>
+            {% for att in message.attachments.all %}
+            {% if att.filename|is_image %}
+            <br>
+            <a href="{{ att.file.url }}" target="_blank" class="message-image-link" data-lightbox data-filename="{{ att.filename }}" aria-label="View image {{ att.filename }}">
+                <img src="{{ att.file.url }}" alt="{{ att.filename }}" class="message-image">
+            </a>
+            <br>
+            <a href="{{ att.file.url }}" target="_blank" class="text-primary"
+                style="font-size: 0.9em; opacity: 0.8;">📎 {{ att.filename }}</a>
+            {% else %}
+            <br><a href="{{ att.file.url }}" target="_blank" class="text-primary">📎 {{ att.filename }}</a>
+            {% endif %}
+            {% endfor %}
+
+            {% for preview in message.link_previews.all %}
+            <div class="link-preview-card"
+                style="margin-top: 10px; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; overflow: hidden; background: rgba(0,0,0,0.2); max-width: 400px;">
+                {% if preview.image_url %}
+                <div
+                    style="height: 150px; background-image: url('{{ preview.image_url }}'); background-size: cover; background-position: center;">
+                </div>
+                {% endif %}
+                <div style="padding: 10px;">
+                    <div style="font-size: 0.8em; color: var(--text-soft); text-transform: uppercase; margin-bottom: 4px;">{{ preview.site_name|default:"" }}</div>
+                    <a href="{{ preview.url }}" target="_blank"
+                        style="font-weight: bold; color: var(--primary-color); display: block; margin-bottom: 4px; text-decoration: none;">{{ preview.title|default:preview.url }}</a>
+                    <div style="font-size: 0.9em; color: var(--text-main);">{{ preview.description|default:""|truncatechars:100 }}</div>
+                </div>
+            </div>
+            {% endfor %}
+
+            <div class="reactions-container" id="reactions-{{ message.id }}"
+                style="margin-top: 5px; display: flex; gap: 5px; flex-wrap: wrap;">
+                {% with reactions_grouped=message.reactions.all|group_reactions %}
+                {% for group in reactions_grouped %}
+                <span class="reaction-badge {% if request.user.id in group.user_ids %}user-reacted{% endif %}"
+                    data-emoji="{{ group.emoji }}"
+                    onclick="handleReactionClick({{ message.id }}, '{{ group.emoji }}')"
+                    style="background: rgba(255,255,255,0.1); border-radius: 12px; padding: 2px 6px; font-size: 0.8em; cursor: pointer; border: 1px solid {% if request.user.id in group.user_ids %}var(--primary-color){% else %}transparent{% endif %};">
+                    {{ group.emoji }} <span class="count">{{ group.count }}</span>
+                </span>
+                {% endfor %}
+                {% endwith %}
+            </div>
+        </div>
+        <div class="message-actions" style="margin-left: 10px; opacity: 0.5;">
+            <button onclick="toggleReactionPicker(event, {{ message.id }})"
+                style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Add Reaction">☺+</button>
+            <button onclick="openThread(event, {{ message.id }})"
+                style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Reply in Thread">
+                💬 <span id="thread-count-{{ message.id }}" style="font-size: 0.8em; margin-left: 2px;">
+                    {% if message.reply_count > 0 %}{{ message.reply_count }}{% endif %}
+                </span>
+            </button>
+            <button onclick="copyMessageLink({{ message.id }})"
+                style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Copy link to message">🔗</button>
+            <button onclick="toggleBookmark({{ message.id }})" id="bookmark-btn-{{ message.id }}"
+                style="background:none; border:none; color:{% if message.id in bookmarked_ids %}var(--primary-color){% else %}var(--text-soft){% endif %}; cursor:pointer;"
+                title="{% if message.id in bookmarked_ids %}Remove Bookmark{% else %}Bookmark{% endif %}">🔖</button>
+            {% if request.user.is_staff or request.user.is_superuser %}
+            <button onclick="togglePin({{ message.id }})" id="pin-btn-{{ message.id }}"
+                style="background:none; border:none; color:{% if message.is_pinned %}var(--pinned-color){% else %}var(--text-soft){% endif %}; cursor:pointer;"
+                title="{% if message.is_pinned %}Unpin Message{% else %}Pin Message{% endif %}">📌</button>
+            {% endif %}
+            {% if request.user == message.user %}
+            <button onclick="editMessage({{ message.id }})" class="text-primary"
+                style="background:none; border:none; cursor:pointer;" title="Edit Message">✎</button>
+            {% endif %}
+            {% if request.user == message.user or request.user.is_superuser %}
+            <button onclick="deleteMessage({{ message.id }})" class="text-error"
+                style="background:none; border:none; cursor:pointer;" title="Delete Message">✖</button>
+            {% endif %}
+        </div>
+    </div>
+</div>

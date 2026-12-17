@@ -1,0 +1,26 @@
+# systemd unit for the Flack scheduler — the SINGLE process that runs the
+# presence reaper and delivers scheduled messages. Run exactly one instance;
+# never scale this past 1 (multiple schedulers double-reap and double-send).
+# Install to /etc/systemd/system/flack-scheduler.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now flack-scheduler
+
+[Unit]
+Description=Flack scheduler (presence reaper + scheduled messages)
+After=network.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=flack
+Group=flack
+WorkingDirectory=/srv/flack
+EnvironmentFile=/etc/flack/flack.env
+ExecStart=/srv/flack/.venv/bin/python manage.py run_scheduler
+Restart=on-failure
+RestartSec=3
+# SIGTERM triggers a clean scheduler shutdown (see run_scheduler command).
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

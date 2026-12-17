@@ -1,0 +1,24 @@
+# systemd unit for the Flack web tier (gunicorn + uvicorn workers).
+# Install to /etc/systemd/system/flack-web.service, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now flack-web
+# Adjust User/paths to your deployment.
+
+[Unit]
+Description=Flack web (gunicorn/uvicorn ASGI)
+After=network.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+Type=simple
+User=flack
+Group=flack
+WorkingDirectory=/srv/flack
+EnvironmentFile=/etc/flack/flack.env
+ExecStart=/srv/flack/.venv/bin/gunicorn asgi:application -c gunicorn.conf.py
+Restart=on-failure
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=35
+
+[Install]
+WantedBy=multi-user.target

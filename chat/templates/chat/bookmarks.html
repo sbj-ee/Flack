@@ -1,0 +1,47 @@
+{% extends 'chat/base.html' %}
+{% load chat_extras %}
+
+{% block title %}Bookmarks - Flack{% endblock %}
+
+{% block content %}
+<div style="max-width: 1600px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1>🔖 Bookmarks</h1>
+        <a href="{% url 'channel_list' %}" class="btn-secondary">Back to Channels</a>
+    </div>
+
+    <p style="color: var(--text-muted); margin-bottom: 20px;">
+        {{ bookmarks|length }} saved message{% if bookmarks|length != 1 %}s{% endif %}.
+    </p>
+
+    {% if bookmarks %}
+    <div style="display: flex; flex-direction: column; gap: 15px;">
+        {% for b in bookmarks %}
+        <div
+            style="background: rgba(255, 255, 255, 0.05); padding: 15px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9em;">
+                <strong>{{ b.message.user.username }}</strong>
+                <time class="local-time" datetime="{{ b.message.timestamp|utc_iso }}" data-time-format="smart" style="color: var(--text-muted);" title="{{ b.message.timestamp|utc_full }}">{{ b.message.timestamp|utc_time }}</time>
+            </div>
+            <div style="margin-bottom: 10px; color: var(--text-main);">
+                {{ b.message.content|default:"(no text)" }}
+            </div>
+            <div style="font-size: 0.85em; color: var(--text-soft);">
+                in <a href="{% url 'chat_room' b.message.channel.id %}#message-{{ b.message.id }}" style="color: var(--primary-color);">
+                    {% if b.message.channel.is_private and not b.message.channel.group %}
+                    Direct Message
+                    {% else %}
+                    # {{ b.message.channel.name }}
+                    {% endif %}
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 40px; color: var(--border-subtle-hover); font-style: italic;">
+        No bookmarks yet. Click the 🔖 icon on any message to save it here.
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

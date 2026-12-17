@@ -1,0 +1,73 @@
+{% load chat_extras %}
+<!-- Invite links + branded QR codes -->
+<div class="admin-invites" id="invites" style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-top: 20px;">
+    <h2 style="margin-top:0;">Invite Links</h2>
+    <p class="invite-help">
+        Create a single-use invite link and branded QR code to invite someone, even while public sign-up is closed.
+    </p>
+
+    {% if new_invite %}
+    <div class="invite-created" data-new-invite role="status">
+        <h3 style="margin-top:0;">Invite #{{ new_invite.id }} created{% if new_invite.label %} for {{ new_invite.label }}{% endif %}</h3>
+        <p class="invite-once"><strong>Shown only once:</strong> for security only a fingerprint of this invite is stored, so copy the link or download the QR code now. If you lose it, revoke this invite and create a new one.</p>
+        <div class="invite-created-body">
+            <img class="invite-qr" src="{{ new_invite.qr_data_uri }}" alt="QR code for the Flack invite link" width="260" height="260">
+            <div class="invite-created-actions">
+                <label for="invite-url">Invite link</label>
+                <input type="text" id="invite-url" class="admin-input invite-url" value="{{ new_invite.url }}" readonly>
+                <div class="invite-buttons">
+                    <button type="button" class="btn-primary" data-copy-invite="#invite-url" data-copy-status="#invite-copy-status">Copy Link</button>
+                    <a class="btn-secondary invite-download" href="{{ new_invite.qr_data_uri }}" download="flack-invite-{{ new_invite.id }}.png">Download PNG</a>
+                </div>
+                <p id="invite-copy-status" class="invite-copy-status" aria-live="polite"></p>
+                <p class="invite-help">Expires <time class="local-time" datetime="{{ new_invite.expires_at|utc_iso }}" data-time-format="datetime" title="{{ new_invite.expires_at|utc_full }}">{{ new_invite.expires_at|utc_datetime }}</time>.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'admin_invite_create' %}" class="invite-create-form">
+        {% csrf_token %}
+        <input type="text" name="label" maxlength="120" placeholder="Who is this for? (optional)" class="admin-input" aria-label="Invite label">
+        <label for="invite-expiry">Expires in</label>
+        <select name="expiry" id="invite-expiry" class="admin-input">
+            {% for hours, text in invite_expiry_presets %}
+            <option value="{{ hours }}" {% if hours == 72 %}selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+            <option value="custom">Custom hours…</option>
+        </select>
+        <input type="number" name="custom_hours" min="1" max="720" placeholder="1–720" class="admin-input invite-custom-hours" aria-label="Custom expiry in hours">
+        <button type="submit" class="btn-primary">Create Invite</button>
+    </form>
+
+    <div class="invite-table-wrap">
+    <table class="invite-table">
+        <thead>
+            <tr><th>Invite</th><th>Label</th><th>Created by</th><th>Created</th><th>Expires</th><th>Status</th><th>Used by</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for inv in invites %}
+            <tr data-invite-id="{{ inv.id }}" data-invite-status="{{ inv.status_label }}">
+                <td>#{{ inv.id }} <code title="Non-secret fingerprint">{{ inv.token_prefix }}</code></td>
+                <td>{{ inv.label|default:"—" }}</td>
+                <td>{% if inv.created_by %}{{ inv.created_by.username }}{% else %}—{% endif %}</td>
+                <td><time class="local-time" datetime="{{ inv.created_at|utc_iso }}" data-time-format="datetime" title="{{ inv.created_at|utc_full }}">{{ inv.created_at|utc_datetime }}</time></td>
+                <td><time class="local-time" datetime="{{ inv.expires_at|utc_iso }}" data-time-format="datetime" title="{{ inv.expires_at|utc_full }}">{{ inv.expires_at|utc_datetime }}</time></td>
+                <td><span class="invite-status invite-status-{{ inv.status_label|lower }}">{{ inv.status_label }}</span></td>
+                <td>{% if inv.used_by %}{{ inv.used_by.username }}{% elif inv.used_at %}(deleted user){% else %}—{% endif %}</td>
+                <td>
+                    {% if inv.status_label == 'Active' %}
+                    <form method="post" action="{% url 'admin_invite_revoke' inv.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="invite-revoke">Revoke</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="8" class="invite-empty">No invites yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>

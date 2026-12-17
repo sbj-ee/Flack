@@ -1,0 +1,641 @@
+{% extends 'chat/base.html' %}
+{% load static %}
+{% load chat_extras %}
+
+{% block title %}Admin Dashboard - Flack{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width: 1000px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1>Admin Dashboard</h1>
+        <a href="{% url 'channel_list' %}" class="btn-secondary">Back to App</a>
+    </div>
+
+    {% if messages %}
+    <div class="messages" style="margin-bottom: 20px;">
+        {% for message in messages %}
+        <div class="notification-toast {% if message.tags == 'error' %}status-alert-error{% else %}status-alert-success{% endif %}"
+            style="position: static; animation: none; margin-bottom: 10px; width: 100%; max-width: none;">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+        <!-- Users List -->
+        <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px;">
+            <h2>Users & Groups</h2>
+
+            <!-- Create User Form -->
+            <form method="post" action="{% url 'admin_action' %}" id="create-user-form"
+                style="margin-bottom: 20px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 8px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_user">
+                <h3 style="margin-top:0; font-size:1em; color:var(--primary-color);">Create New User</h3>
+                {% if create_user_errors %}
+                <div class="password-error-banner" role="alert" data-password-error id="create-user-error">
+                    <strong>{% if create_user_password_invalid %}Could not create user: the password doesn't meet the requirements.{% else %}Could not create user.{% endif %}</strong>
+                    <ul>
+                        {% for err in create_user_errors %}<li>{{ err }}</li>{% endfor %}
+                    </ul>
+                    <p>{% if create_user_password_invalid %}The username was kept. Enter a different password and click Create again.{% else %}Fix the problem above and try again.{% endif %}</p>
+                </div>
+                {% endif %}
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" name="new_username" id="create-user-username" placeholder="Username" required
+                        value="{{ create_username|default:'' }}" autocomplete="off"
+                        {% if create_user_errors and not create_user_password_invalid %}aria-invalid="true" data-password-focus{% endif %}>
+                    <input type="password" name="new_password" id="create-user-password" placeholder="Password" required
+                        autocomplete="new-password" aria-describedby="create-user-rules"
+                        {% if create_user_password_invalid %}aria-invalid="true" class="input-invalid" data-password-focus{% endif %}>
+                    <button type="submit">Create</button>
+                </div>
+                {% include 'chat/_password_rules.html' with rules_id='create-user-rules' rules_for='create-user-password' %}
+            </form>
+
+            <form method="get" action="." style="margin-bottom: 20px; display: flex; gap: 10px;">
+                <input type="text" name="q" value="{{ query }}" placeholder="Search users...">
+                <input type="hidden" name="per_page" value="{{ per_page }}">
+                <button type="submit">Search</button>
+                {% if query %}
+                <a href="{% url 'custom_admin' %}" class="btn-secondary" style="padding: 8px 15px;">Clear</a>
+                {% endif %}
+            </form>
+
+            {% for u in users %}
+            <div style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px; margin-bottom: 10px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h3
+                        style="margin-top:0; color:var(--primary-color); margin-bottom: 5px; display: flex; align-items: center; gap: 8px;">
+                        <span class="presence-dot {% if u|is_online %}status-online{% else %}status-offline{% endif %}"
+                            title="{% if u|is_online %}Online{% else %}Offline{% endif %}"></span>
+
+                        <span class="clickable-user" onclick="openUserModal(this)" data-userid="{{ u.id }}"
+                            data-username="{{ u.username }}" data-email="{{ u.email|default:'' }}"
+                            data-joined="{{ u.date_joined|utc_iso }}"
+                            data-last-login="{{ u.last_login|utc_iso|default:'Never' }}"
+                            data-gender="{{ u.status.get_gender_display|default:'Not set' }}"
+                            data-birth-date="{{ u.status.birth_date|date:'Y-m-d' }}"
+                            data-status="{% if u|is_online %}Online{% else %}Offline{% endif %}"
+                            data-su="{{ u.is_superuser }}" data-staff="{{ u.is_staff }}" data-active="{{ u.is_active }}"
+                            data-override="{{ u.status.geofence_override|yesno:'true,false,false' }}"
+                            data-groups="{{ u.groups.all|join:', '|escape }}" title="View Details">
+                            {{ u.username }}
+                        </span>
+                    </h3>
+
+                    {% if not u.is_superuser %}
+                    <form method="post" action="{% url 'admin_action' %}"
+                        onsubmit="return confirm('Delete user {{ u.username }}?');" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_user">
+                        <input type="hidden" name="user_id" value="{{ u.id }}">
+                        <button type="submit" class="text-error"
+                            style="background: none; border: none; font-size: 1.2em; cursor: pointer; padding: 0;"
+                            title="Delete User">🗑</button>
+                    </form>
+                    {% endif %}
+                </div>
+                <p style="font-size: 0.85em; color: var(--text-soft); margin: 0 0 8px 0;">
+                    Last login:
+                    {% if u.last_login %}
+                    <time class="local-time" datetime="{{ u.last_login|utc_iso }}" data-time-format="datetime" title="{{ u.last_login|utc_full }}">{{ u.last_login|utc_datetime }}</time> ({{ u.last_login|timesince }} ago)
+                    {% else %}
+                    <span style="font-style: italic; color: var(--border-subtle-hover);">Never</span>
+                    {% endif %}
+                </p>
+                <p style="font-size: 0.85em; color: var(--text-soft); margin: 0 0 8px 0;">
+                    Gender:
+                    {% if u.status.gender %}
+                    <span style="color: var(--text-main);">{{ u.status.get_gender_display }}</span>
+                    {% else %}
+                    <span style="font-style: italic; color: var(--border-subtle-hover);">Not set</span>
+                    {% endif %}
+                </p>
+                <p style="font-size: 0.9em; color: var(--text-soft);">Current Groups:</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px;">
+                    {% for g in u.groups.all %}
+                    <form method="post" action="{% url 'admin_action' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="remove">
+                        <input type="hidden" name="user_id" value="{{ u.id }}">
+                        <input type="hidden" name="group_id" value="{{ g.id }}">
+                        <button type="submit" style="padding: 2px 8px; font-size: 0.8em; background: var(--surface-elevated);">
+                            {{ g.name }} ✖
+                        </button>
+                    </form>
+                    {% empty %}
+                    <span style="color: var(--border-subtle-hover); font-style: italic;">No groups</span>
+                    {% endfor %}
+                </div>
+
+                <div style="margin-bottom: 10px;">
+                    <form method="post" action="{% url 'admin_action' %}"
+                        style="display: flex; gap: 5px; align-items: center;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="reset_password">
+                        <input type="hidden" name="user_id" value="{{ u.id }}">
+                        <input type="password" name="new_password" placeholder="New Password" required
+                            id="reset-password-{{ u.id }}" autocomplete="new-password"
+                            aria-describedby="reset-password-rules-{{ u.id }}"
+                            {% if reset_password_user_id == u.id %}aria-invalid="true" class="input-invalid" data-password-focus{% endif %}
+                            style="width: 150px; padding: 4px 8px; font-size: 0.9em; margin-bottom: 0;">
+                        <button type="submit"
+                            style="padding: 4px 10px; font-size: 0.8em; background: var(--border-subtle-hover);">Reset</button>
+                    </form>
+                    {% if reset_password_user_id == u.id %}
+                    <div class="password-error-banner" role="alert" data-password-error>
+                        <strong>Could not reset the password for {{ u.username }}.</strong>
+                        <ul>{% for err in reset_password_errors %}<li>{{ err }}</li>{% endfor %}</ul>
+                        <p>Enter a different password and click Reset again.</p>
+                    </div>
+                    {% endif %}
+                    <ul class="password-rules" id="reset-password-rules-{{ u.id }}" data-password-rules-for="reset-password-{{ u.id }}" aria-label="Password requirements">
+                        <li data-rule="length">At least 8 characters</li>
+                        <li data-rule="letter">At least one letter</li>
+                        <li data-rule="number">At least one number</li>
+                        <li data-rule="special">At least one special character (e.g. !@#$%)</li>
+                    </ul>
+                </div>
+
+                <div style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px; margin-top: 10px;">
+                    <form method="post" action="{% url 'admin_action' %}"
+                        style="display: flex; gap: 5px; margin-bottom: 5px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="user_id" value="{{ u.id }}">
+                        <select name="group_id"
+                            style="flex: 1; padding: 5px; border: 1px solid var(--border-subtle); border-radius: 4px;">
+                            {% for g in groups %}
+                            <option value="{{ g.id }}">{{ g.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" name="action" value="add" style="padding: 5px 10px;">Add</button>
+                        <button type="submit" name="action" value="ban"
+                            style="padding: 5px 10px; background: var(--danger-color);">Ban</button>
+                    </form>
+
+                    <!-- Show Bans -->
+                    {% if u.group_bans.exists %}
+                    <div style="margin-top: 10px;">
+                        <small style="color: var(--error-color);">Banned from:</small>
+                        {% for ban in u.group_bans.all %}
+                        <form method="post" action="{% url 'admin_action' %}" style="display:inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="unban">
+                            <input type="hidden" name="user_id" value="{{ u.id }}">
+                            <input type="hidden" name="group_id" value="{{ ban.group.id }}">
+                            <button type="submit"
+                                style="padding: 2px 6px; font-size: 0.7em; background: var(--danger-bg); border: 1px solid var(--error-color);">
+                                {{ ban.group.name }} (Unban)
+                            </button>
+                        </form>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- Pagination Controls -->
+            {% if users.paginator.num_pages > 1 %}
+            <div class="pagination"
+                style="margin-top: 20px; text-align: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; align-items: center;">
+                {% if users.has_previous %}
+                <a href="?page=1&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}" class="btn-secondary"
+                    style="padding: 5px 10px; font-size: 0.9em;" title="First page">&laquo;</a>
+                <a href="?page={{ users.previous_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                    class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Previous page">Prev</a>
+                {% endif %}
+
+                {% for p in page_range %}
+                {% if p == users.paginator.ELLIPSIS %}
+                <span style="padding: 5px 4px; color: var(--text-soft); font-size: 0.9em;">{{ p }}</span>
+                {% elif p == users.number %}
+                <span class="btn-secondary" aria-current="page"
+                    style="padding: 5px 12px; font-size: 0.9em; background: var(--primary-color); color: #fff; border-color: var(--primary-color); cursor: default;">{{ p }}</span>
+                {% else %}
+                <a href="?page={{ p }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}" class="btn-secondary"
+                    style="padding: 5px 12px; font-size: 0.9em;">{{ p }}</a>
+                {% endif %}
+                {% endfor %}
+
+                {% if users.has_next %}
+                <a href="?page={{ users.next_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                    class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Next page">Next</a>
+                <a href="?page={{ users.paginator.num_pages }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                    class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Last page">&raquo;</a>
+                {% endif %}
+            </div>
+            {% endif %}
+            <div
+                style="margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+                <form method="get" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+                    {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+                    <label for="per_page_select" style="color: var(--text-soft); font-size: 0.85em; margin: 0;">Per
+                        page:</label>
+                    <select id="per_page_select" name="per_page" onchange="this.form.submit()"
+                        style="padding: 4px 8px; font-size: 0.85em; border: 1px solid var(--border-subtle); border-radius: 4px; margin: 0;">
+                        {% for opt in per_page_options %}
+                        <option value="{{ opt }}" {% if opt == per_page %}selected{% endif %}>{{ opt }}</option>
+                        {% endfor %}
+                    </select>
+                </form>
+                <span style="color: var(--text-soft); font-size: 0.85em;">
+                    Page {{ users.number }} of {{ users.paginator.num_pages }} · {{ users.paginator.count }} user{{ users.paginator.count|pluralize }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Groups List -->
+        <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px;">
+
+            <!-- Pending Group Access Requests -->
+            <h2>Group Requests
+                {% if group_requests %}<span class="badge badge-admin" style="font-size:0.6em;">{{ group_requests|length }}</span>{% endif %}
+            </h2>
+            {% if group_requests %}
+            <div style="margin-bottom: 20px;">
+                {% for r in group_requests %}
+                <div style="background: rgba(255,255,255,0.05); padding: 12px; border-radius: 8px; margin-bottom: 8px;">
+                    <div style="margin-bottom: 6px;">
+                        <strong>{{ r.user.username }}</strong>
+                        <span style="color: var(--text-soft);">requests</span>
+                        <strong>{{ r.group.name }}</strong>
+                        <time class="local-time" datetime="{{ r.created_at|utc_iso }}" data-time-format="date" title="{{ r.created_at|utc_full }}" style="font-size: 0.75em; color: var(--text-muted); margin-left: 4px;">{{ r.created_at|utc_date }}</time>
+                    </div>
+                    {% if r.message %}
+                    <div style="font-size: 0.85em; color: var(--text-soft); margin-bottom: 8px; font-style: italic;">"{{ r.message }}"</div>
+                    {% endif %}
+                    <form method="post" action="{% url 'admin_request_action' %}" style="display: inline-flex; gap: 6px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="request_id" value="{{ r.id }}">
+                        <button type="submit" name="action" value="approve" style="padding: 4px 12px; font-size: 0.85em;">Approve</button>
+                        <button type="submit" name="action" value="deny"
+                            style="padding: 4px 12px; font-size: 0.85em; background: var(--border-subtle-hover);">Deny</button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p style="color: var(--border-subtle-hover); font-style: italic; margin-bottom: 20px;">No pending requests.</p>
+            {% endif %}
+
+            <h2>Defined Groups</h2>
+
+            <!-- Create Group Form -->
+            <form method="post" action="{% url 'admin_group_action' %}"
+                style="margin-bottom: 20px; padding: 15px; background: rgba(255,255,255,0.05); border-radius: 8px;">
+                {% csrf_token %}
+                <h3 style="margin-top:0; font-size:1em; color:var(--primary-color);">Create New Group</h3>
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" name="group_name" placeholder="Group Name" required>
+                    <button type="submit" name="action" value="create">Create</button>
+                </div>
+            </form>
+
+            <div style="max-height: 500px; overflow-y: auto;">
+                {% for group in groups %}
+                <div
+                    style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px; margin-bottom: 10px;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <div>
+                            <span style="font-weight: bold; color: #fff; font-size:1.1em;">{{ group.name }}</span>
+                            <span style="font-size: 0.8em; color: var(--text-soft); margin-left: 10px;">{{ group.user_set.count }}
+                                members</span>
+                        </div>
+
+                        <div style="font-size: 0.9em; margin-bottom: 5px;">
+                            <span style="color: var(--text-soft);">Channels:</span>
+                            {% for ch in group.channels.all %}
+                            <span
+                                style="background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 4px; margin-right: 4px;">#{{ ch.name }}</span>
+                            {% empty %}
+                            <span style="color: var(--border-subtle-hover); font-style: italic;">None</span>
+                            {% endfor %}
+                        </div>
+
+                        <form method="post" action="{% url 'admin_group_action' %}"
+                            onsubmit="return confirm('Delete group &quot;{{ group.name }}&quot;?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="group_id" value="{{ group.id }}">
+                            <button type="submit" name="action" value="delete"
+                                style="background:none; border:none; color:var(--error-color); cursor:pointer;"
+                                title="Delete Group">✖</button>
+                        </form>
+                    </div>
+
+                    <!-- Rename Form -->
+                    <form method="post" action="{% url 'admin_group_action' %}" style="display: flex; gap: 5px;">
+                        {% csrf_token %}
+                        <input type="hidden" name="group_id" value="{{ group.id }}">
+                        <input type="text" name="group_name" value="{{ group.name }}" required>
+                        <button type="submit" name="action" value="update" class="btn-secondary"
+                            style="padding: 4px 10px; font-size: 0.8em;">Rename</button>
+                    </form>
+                </div>
+                {% empty %}
+                <p style="color:var(--text-muted); text-align:center;">No groups defined.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Channels Management -->
+    <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-top: 20px;">
+        <h2>All Channels</h2>
+        <div
+            style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; max-height: 500px; overflow-y: auto;">
+            {% for channel in channels %}
+            <div
+                style="background: rgba(255,255,255,0.05); padding: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <div style="font-weight: bold; color: #fff;">
+                        {% if channel.is_private and not channel.group %}
+                        🔒 (DM)
+                        {% elif channel.is_private %}
+                        🔒 {{ channel.name }}
+                        {% else %}
+                        # {{ channel.name }}
+                        {% endif %}
+                    </div>
+                    {% if channel.group %}
+                    <div style="font-size: 0.8em; color: var(--text-soft);">Group: {{ channel.group.name }}</div>
+                    {% endif %}
+                    <div style="font-size: 0.8em; color: var(--border-subtle-hover);">Members: {{ channel.members.count }}</div>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                    <a href="{% url 'edit_channel' channel.id %}" class="btn-secondary"
+                        style="padding: 5px 10px; font-size: 0.8em;">Edit</a>
+
+                    <form method="post" action="{% url 'admin_channel_action' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="jail">
+                        <input type="hidden" name="channel_id" value="{{ channel.id }}">
+                        <button type="submit"
+                            style="background: var(--accent-alt); padding: 5px 10px; font-size: 0.8em; border:none; color:white; cursor:pointer; border-radius: 4px;"
+                            title="Isolate channel">Jail</button>
+                    </form>
+
+                    <form method="post" action="{% url 'delete_channel' channel.id %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit"
+                            style="background: var(--danger-color); padding: 5px 10px; font-size: 0.8em; border:none; color:white; cursor:pointer; border-radius: 4px;">Delete</button>
+                    </form>
+                </div>
+            </div>
+            {% empty %}
+            <p style="color: var(--border-subtle-hover); font-style: italic;">No channels found.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Geofence Management -->
+    <div style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-top: 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 style="margin:0;">Geofence</h2>
+            <form method="post" action="{% url 'admin_geofence_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="set_enabled">
+                <input type="hidden" name="enabled" value="{% if geofence_enabled %}false{% else %}true{% endif %}">
+                <button type="submit"
+                    style="padding:6px 14px; border:none; border-radius:6px; cursor:pointer; color:#fff; background:{% if geofence_enabled %}var(--success-color){% else %}var(--border-subtle-hover){% endif %};">
+                    {% if geofence_enabled %}Enabled — click to disable{% else %}Disabled — click to enable{% endif %}
+                </button>
+            </form>
+        </div>
+        <p style="font-size:0.85em; color:var(--text-soft); margin-top:6px;">
+            Connections must originate within an enabled rule's radius. Your local LAN
+            (loopback / private IPs) is always allowed.
+            {% if not geofence_db_available %}
+            <br><span style="color:var(--warning-color);">⚠ GeoIP database not found — while enabled, public IPs can't be located and are allowed (set <code>GEOFENCE_DB_PATH</code>).</span>
+            {% endif %}
+        </p>
+
+        <h3 style="margin-bottom:6px;">Rules</h3>
+        {% for rule in geofence_rules %}
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.05); padding:8px 12px; border-radius:6px; margin-bottom:6px;">
+            <span>{% if rule.enabled %}✅{% else %}⬜{% endif %} <strong>{{ rule.name }}</strong>
+                — {{ rule.radius_miles }} mi <span style="color:var(--border-subtle-hover);">({{ rule.latitude|floatformat:3 }}, {{ rule.longitude|floatformat:3 }})</span></span>
+            <span style="display:flex; gap:5px;">
+                <form method="post" action="{% url 'admin_geofence_action' %}">{% csrf_token %}
+                    <input type="hidden" name="action" value="toggle_rule">
+                    <input type="hidden" name="rule_id" value="{{ rule.id }}">
+                    <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer;">{% if rule.enabled %}Disable{% else %}Enable{% endif %}</button>
+                </form>
+                <form method="post" action="{% url 'admin_geofence_action' %}">{% csrf_token %}
+                    <input type="hidden" name="action" value="delete_rule">
+                    <input type="hidden" name="rule_id" value="{{ rule.id }}">
+                    <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer; background:var(--danger-color); color:#fff;">Delete</button>
+                </form>
+            </span>
+        </div>
+        {% empty %}
+        <p style="color:var(--border-subtle-hover); font-style:italic;">No rules — enforcement is inactive even when enabled.</p>
+        {% endfor %}
+
+        <form method="post" action="{% url 'admin_geofence_action' %}" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; align-items:center;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_rule">
+            <input type="text" name="place" placeholder="Place (e.g. Madison, WI)" class="admin-input" style="flex:1; min-width:160px;">
+            <span style="color:var(--border-subtle-hover);">or</span>
+            <input type="text" name="latitude" placeholder="lat" class="admin-input" style="width:80px;">
+            <input type="text" name="longitude" placeholder="lon" class="admin-input" style="width:80px;">
+            <input type="number" step="any" name="radius_miles" value="200" placeholder="radius (mi)" class="admin-input" style="width:110px;">
+            <input type="text" name="name" placeholder="label (optional)" class="admin-input" style="width:150px;">
+            <button type="submit" class="btn-primary" style="padding:6px 12px;">Add rule</button>
+        </form>
+
+        <h3 style="margin:14px 0 6px;">Allowlist (always permitted)</h3>
+        {% for entry in geofence_allowlist %}
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.05); padding:6px 12px; border-radius:6px; margin-bottom:6px;">
+            <span><code>{{ entry.cidr }}</code>{% if entry.note %} — <span style="color:var(--text-soft);">{{ entry.note }}</span>{% endif %}</span>
+            <form method="post" action="{% url 'admin_geofence_action' %}">{% csrf_token %}
+                <input type="hidden" name="action" value="delete_allow">
+                <input type="hidden" name="allow_id" value="{{ entry.id }}">
+                <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer; background:var(--danger-color); color:#fff;">Remove</button>
+            </form>
+        </div>
+        {% empty %}
+        <p style="color:var(--border-subtle-hover); font-style:italic;">No extra allowlist entries (LAN is allowed automatically).</p>
+        {% endfor %}
+
+        <form method="post" action="{% url 'admin_geofence_action' %}" style="display:flex; gap:6px; margin-top:8px; align-items:center;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_allow">
+            <input type="text" name="cidr" placeholder="IP or CIDR (e.g. 203.0.113.0/24)" class="admin-input" style="flex:1; min-width:180px;">
+            <input type="text" name="note" placeholder="note (optional)" class="admin-input" style="flex:1;">
+            <button type="submit" class="btn-primary" style="padding:6px 12px;">Allow</button>
+        </form>
+    </div>
+
+    {% include 'chat/_admin_invites.html' %}
+
+    <!-- User Info Modal -->
+    <div id="userInfoModal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="modal-close" onclick="closeModal()">×</button>
+
+            <div class="user-header">
+                <div id="modalAvatar" class="user-avatar-large"></div>
+                <h2 id="modalUsername" style="color:var(--primary-color); margin:0;"></h2>
+                <div id="modalRole"></div>
+            </div>
+
+            <form method="post" action="{% url 'admin_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update_user_details">
+                <input type="hidden" name="user_id" id="modalUserId">
+
+                <div class="detail-grid">
+                    <div class="detail-label">Username</div>
+                    <div class="detail-value">
+                        <input type="text" name="username" id="modalUsernameInput" class="admin-input">
+                    </div>
+
+                    <div class="detail-label">Email</div>
+                    <div class="detail-value">
+                        <input type="email" name="email" id="modalEmailInput" class="admin-input">
+                    </div>
+
+                    <div class="detail-label">Active</div>
+                    <div class="detail-value">
+                        <select name="is_active" id="modalActiveInput" class="admin-input">
+                            <option value="true">Yes</option>
+                            <option value="false">No</option>
+                        </select>
+                    </div>
+
+                    <div class="detail-label">Staff Status</div>
+                    <div class="detail-value">
+                        <select name="is_staff" id="modalStaffInput" class="admin-input">
+                            <option value="true">Yes</option>
+                            <option value="false">No</option>
+                        </select>
+                    </div>
+
+                    <div class="detail-label">Superuser</div>
+                    <div class="detail-value">
+                        <select name="is_superuser" id="modalSuInput" class="admin-input">
+                            <option value="true">Yes</option>
+                            <option value="false">No</option>
+                        </select>
+                    </div>
+
+                    <div class="detail-label">Connection Override</div>
+                    <div class="detail-value">
+                        <select name="geofence_override" id="modalOverrideInput" class="admin-input">
+                            <option value="false">No</option>
+                            <option value="true">Yes — may connect from any location</option>
+                        </select>
+                    </div>
+
+                    <div class="detail-label">Birthday</div>
+                    <div class="detail-value">
+                        <input type="date" name="birth_date" id="modalBirthdayInput" class="admin-input">
+                    </div>
+
+                    <div class="detail-label">Date Joined</div>
+                    <div class="detail-value" id="detailJoined" style="opacity:0.7;"></div>
+
+                    <div class="detail-label">Last Login</div>
+                    <div class="detail-value" id="detailLogin" style="opacity:0.7;"></div>
+
+                    <div class="detail-label">Gender</div>
+                    <div class="detail-value" id="detailGender" style="opacity:0.7;"></div>
+
+                    <div class="detail-label">Status</div>
+                    <div class="detail-value" id="detailStatus" style="opacity:0.7;"></div>
+
+                    <div class="detail-label">Groups</div>
+                    <div class="detail-value" id="detailGroups" style="opacity:0.7;"></div>
+                </div>
+
+                <div style="margin-top: 20px; text-align: right;">
+                    <button type="submit" class="btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+
+
+
+
+        <script src="{% static 'chat/password_rules.js' %}?v=1"></script>
+<script>
+            function openUserModal(element) {
+                const d = element.dataset;
+
+                // Set text
+                // Set Hidden ID
+                document.getElementById('modalUserId').value = d.userid;
+
+                // Set text/inputs
+                document.getElementById('modalUsername').textContent = d.username;
+                document.getElementById('modalUsernameInput').value = d.username;
+                document.getElementById('modalEmailInput').value = d.email;
+
+                // Set Selects - safely handle potential mismatch
+                if (d.active) document.getElementById('modalActiveInput').value = d.active.toLowerCase();
+                if (d.staff) document.getElementById('modalStaffInput').value = d.staff.toLowerCase();
+                if (d.su) document.getElementById('modalSuInput').value = d.su.toLowerCase();
+                document.getElementById('modalOverrideInput').value = (d.override === 'true') ? 'true' : 'false';
+                document.getElementById('modalBirthdayInput').value = d.birthDate || '';
+
+                // Avatar initial
+                document.getElementById('modalAvatar').textContent = d.username.charAt(0).toUpperCase();
+
+                // Read-only info
+                // Joined / last login arrive as ISO-8601 UTC; show local time.
+                const fmtLocal = (v) => (v && v !== 'Never' && window.formatLocalTimestamp)
+                    ? window.formatLocalTimestamp(v, 'datetime').text : v;
+                document.getElementById('detailJoined').textContent = fmtLocal(d.joined);
+                document.getElementById('detailLogin').textContent = fmtLocal(d.lastLogin);
+                document.getElementById('detailGender').textContent = d.gender;
+                document.getElementById('detailStatus').textContent = d.status;
+                document.getElementById('detailGroups').textContent = d.groups || 'None';
+
+                // Role Logic
+                const roleDiv = document.getElementById('modalRole');
+                roleDiv.innerHTML = ''; // Clear
+                if (d.su === 'True') {
+                    roleDiv.innerHTML += '<span class="user-role-badge" style="background:var(--pinned-color); color:#000;">Admin</span> ';
+                } else if (d.staff === 'True') {
+                    roleDiv.innerHTML += '<span class="user-role-badge">Staff</span> ';
+                } else {
+                    roleDiv.innerHTML += '<span class="user-role-badge">Member</span> ';
+                }
+
+                // Status Color
+                const statusEl = document.getElementById('detailStatus');
+                if (d.status === 'Online') {
+                    statusEl.style.color = 'var(--online-color)';
+                } else {
+                    statusEl.style.color = 'var(--text-muted)';
+                }
+
+                document.getElementById('userInfoModal').classList.add('active');
+            }
+
+            function closeModal() {
+                document.getElementById('userInfoModal').classList.remove('active');
+            }
+
+            // Close on background click
+            document.getElementById('userInfoModal').addEventListener('click', function (e) {
+                if (e.target === this) closeModal();
+            });
+            // Close on Escape
+            // Close on Escape
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closeModal();
+                }
+            });
+
+
+        </script>
+
+    </div>
+    <script src="{% static 'chat/invites.js' %}?v=1"></script>
+{% endblock %}

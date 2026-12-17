@@ -1,0 +1,382 @@
+{% extends 'chat/base.html' %}
+{% load static %}
+
+{% block title %}Profile Settings - Flack{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 0 auto; padding-top: 2rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+        <h2>Profile Settings</h2>
+        <a href="{% url 'channel_list' %}" class="btn-secondary">Back to Channels</a>
+    </div>
+
+    {% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+        <div class="message {{ message.tags }}"
+            style="background: color-mix(in srgb, var(--success-color) 14%, transparent); padding: 10px; border-radius: 8px; margin-bottom: 20px; border: 1px solid var(--success-color);">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <form method="post" enctype="multipart/form-data"
+        style="background: rgba(255, 255, 255, 0.05); padding: 30px; border-radius: 12px;">
+        {% csrf_token %}
+
+        <div style="text-align: center; margin-bottom: 30px;">
+            {% if form.instance.avatar %}
+            <img src="{{ form.instance.avatar.url }}" alt="Current Avatar"
+                style="width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 4px solid var(--primary-color); box-shadow: 0 0 20px rgba(0,0,0,0.5);">
+            {% elif form.instance.avatar_preset %}
+            <img src="/static/chat/images/avatars/{{ form.instance.avatar_preset }}.png" alt="Current Avatar"
+                style="width: 120px; height: 120px; border-radius: 50%; object-fit: cover; border: 4px solid var(--primary-color); box-shadow: 0 0 20px rgba(0,0,0,0.5);">
+            {% else %}
+            <div
+                style="width: 120px; height: 120px; border-radius: 50%; background: var(--gradient-primary); display: inline-flex; justify-content: center; align-items: center; font-size: 3rem; font-weight: bold; color: white;">
+                {{ request.user.username|make_list|first|upper }}
+            </div>
+            {% endif %}
+        </div>
+
+        <div style="margin-bottom: 30px;">
+            <label style="display: block; margin-bottom: 15px; font-weight: bold; font-size: 1.1em;">Profile
+                Picture</label>
+
+            <!-- Hidden input for preset -->
+            {{ form.avatar_preset.as_hidden }}
+
+            <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 20px;">
+                <!-- Option 1: Custom Upload -->
+                <div style="flex: 1; min-width: 250px;">
+                    <label style="display: block; margin-bottom: 10px; color: var(--text-soft);">Upload Custom Image</label>
+                    <div
+                        style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 8px; border: 1px dashed var(--border-subtle-hover);">
+                        {{ form.avatar }}
+                        <small style="display: block; margin-top: 5px; color: var(--border-subtle-hover);">Max size 2MB</small>
+                    </div>
+                    {% if form.avatar.errors %}
+                    <div style="color: var(--error-color); font-size: 0.9em; margin-top: 5px;">{{ form.avatar.errors }}
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Option 2: Select Preset -->
+                <div style="flex: 1; min-width: 250px;">
+                    <label style="display: block; margin-bottom: 10px; color: var(--text-soft);">Or Choose an Alien</label>
+                    <div class="avatar-grid"
+                        style="display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 10px;">
+                        {% with presets="green blue pink orange purple" %}
+                        {% for color in presets.split %}
+                        <div class="avatar-option" data-value="alien_{{ color }}"
+                            onclick="selectPreset('alien_{{ color }}')"
+                            style="cursor: pointer; border-radius: 12px; padding: 5px; border: 2px solid transparent; transition: all 0.2s;">
+                            <img src="/static/chat/images/avatars/alien_{{ color }}.png" alt="Alien {{ color }}"
+                                style="width: 100%; border-radius: 8px; display: block;">
+                        </div>
+                        {% endfor %}
+                        {% endwith %}
+                    </div>
+                </div>
+            </div>
+
+            <div id="clear-selection" style="text-align: right; display: none;">
+                <button type="button" onclick="clearAvatarSelection()" class="btn-outline"
+                    style="font-size: 0.8em;">Clear Selection</button>
+            </div>
+        </div>
+
+        <script>
+            function selectPreset(name) {
+                // Set hidden input
+                document.getElementsByName('avatar_preset')[0].value = name;
+
+                // Clear file input
+                document.getElementsByName('avatar')[0].value = '';
+
+                // Visual feedback
+                document.querySelectorAll('.avatar-option').forEach(el => {
+                    if (el.dataset.value === name) {
+                        el.style.borderColor = 'var(--primary-color)';
+                        el.style.backgroundColor = 'color-mix(in srgb, var(--primary-color) 12%, transparent)';
+                    } else {
+                        el.style.borderColor = 'transparent';
+                        el.style.backgroundColor = 'transparent';
+                    }
+                });
+            }
+
+            function clearAvatarSelection() {
+                document.getElementsByName('avatar_preset')[0].value = '';
+                document.getElementsByName('avatar')[0].value = '';
+                document.querySelectorAll('.avatar-option').forEach(el => {
+                    el.style.borderColor = 'transparent';
+                    el.style.backgroundColor = 'transparent';
+                });
+            }
+
+            // On load, highlight active preset if any
+            document.addEventListener('DOMContentLoaded', () => {
+                const currentPreset = document.getElementsByName('avatar_preset')[0].value;
+                if (currentPreset) {
+                    selectPreset(currentPreset);
+                }
+            });
+
+            // If file input changes, clear preset
+            document.getElementsByName('avatar')[0].addEventListener('change', function () {
+                if (this.value) {
+                    document.getElementsByName('avatar_preset')[0].value = '';
+                    document.querySelectorAll('.avatar-option').forEach(el => {
+                        el.style.borderColor = 'transparent';
+                        el.style.backgroundColor = 'transparent';
+                    });
+                }
+            });
+        </script>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 10px;">Status</label>
+            <div style="display: flex; gap: 10px; align-items: flex-start;">
+                <div style="position: relative;">
+                    <button type="button" id="emoji-picker-btn"
+                        style="width: 50px; height: 50px; font-size: 1.5rem; background: var(--surface-elevated); border: 1px solid var(--border-subtle); border-radius: 8px; cursor: pointer; display: flex; justify-content: center; align-items: center; padding: 0;">
+                        {{ form.instance.status_emoji|default:"😀" }}
+                    </button>
+                    <input type="hidden" name="status_emoji" id="status-emoji-input"
+                        value="{{ form.instance.status_emoji|default:'' }}">
+
+                    <div id="emoji-picker-container"
+                        style="display: none; position: absolute; top: 60px; left: 0; z-index: 100;">
+                        <emoji-picker class="dark" data-source="{% static 'chat/vendor/emoji-picker-element-data-1.9.0/en/emojibase/data.json' %}"></emoji-picker>
+                    </div>
+                </div>
+                <input type="text" name="status_message" placeholder="Status (e.g., On Vacation)"
+                    value="{{ form.instance.status_message|default:'' }}" style="flex-grow: 1; height: 50px;">
+            </div>
+            <small style="color: var(--text-muted);">Set a custom status message and emoji visible to others.</small>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 10px;">Gender</label>
+            <select name="gender" style="width: 100%;">
+                <option value="" {% if not form.instance.gender %}selected{% endif %}>— Select gender —</option>
+                <option value="M" {% if form.instance.gender == 'M' %}selected{% endif %}>Male</option>
+                <option value="F" {% if form.instance.gender == 'F' %}selected{% endif %}>Female</option>
+            </select>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 10px;">Timezone</label>
+            <select name="timezone" style="width: 100%;">
+                {% for value, label in form.fields.timezone.choices %}
+                <option value="{{ value }}" {% if form.instance.timezone == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <small style="color: var(--text-muted);">Message times are shown in this timezone.</small>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 10px;">Theme</label>
+            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                {% for value, label in form.fields.theme.choices %}
+                <label class="theme-option {% if form.instance.theme == value %}theme-selected{% endif %}"
+                    data-theme-value="{{ value }}">
+                    <input type="radio" name="theme" value="{{ value }}"
+                        {% if form.instance.theme == value %}checked{% endif %}
+                        style="position: absolute; opacity: 0; pointer-events: none;">
+                    {% if value == 'groovy' %}
+                    <span class="theme-swatch"
+                        style="background: linear-gradient(135deg, #3e2723 0%, #8b4513 40%, #cc5500 72%, #daa520 100%);"></span>
+                    {% elif value == 'chili' %}
+                    <span class="theme-swatch"
+                        style="background: linear-gradient(135deg, #2a9d3f 0%, #ffd60a 35%, #f77f00 65%, #d62828 100%);"></span>
+                    {% else %}
+                    <span class="theme-swatch"
+                        style="background: linear-gradient(135deg, #1a1f2c 0%, #4facfe 70%, #00f2fe 100%);"></span>
+                    {% endif %}
+                    <span class="theme-name">{{ label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <small style="color: var(--text-muted);">Pick the color scheme for the whole app.</small>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 10px;">Notifications</label>
+            <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 400;">
+                <input type="checkbox" id="sound-toggle" style="width: auto; margin: 0;">
+                <span>Play a sound when you're mentioned</span>
+            </label>
+            <small style="color: var(--text-muted);">Saved on this device only.</small>
+        </div>
+        <script>
+            // Sound preference lives in localStorage (per-device), managed by
+            // window.flackNotify in global.js.
+            (function () {
+                var box = document.getElementById('sound-toggle');
+                if (!box || !window.flackNotify) return;
+                box.checked = window.flackNotify.soundEnabled();
+                box.addEventListener('change', function () {
+                    window.flackNotify.setSound(box.checked);
+                    if (box.checked) window.flackNotify.play();  // preview
+                });
+            })();
+        </script>
+
+        <style>
+            .theme-option {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 14px 8px 8px;
+                border: 2px solid rgba(255, 255, 255, 0.1);
+                border-radius: 10px;
+                cursor: pointer;
+                transition: all 0.2s;
+                margin-bottom: 0;
+            }
+            .theme-option:hover {
+                border-color: var(--primary-color);
+            }
+            .theme-option.theme-selected {
+                border-color: var(--primary-color);
+                background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+            }
+            .theme-swatch {
+                width: 36px;
+                height: 36px;
+                border-radius: 8px;
+                display: inline-block;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+                border: 1px solid rgba(255, 255, 255, 0.15);
+            }
+            .theme-name {
+                font-weight: 600;
+            }
+        </style>
+
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('.theme-option').forEach(option => {
+                    option.addEventListener('click', () => {
+                        document.querySelectorAll('.theme-option').forEach(o => o.classList.remove('theme-selected'));
+                        option.classList.add('theme-selected');
+                        option.querySelector('input[type="radio"]').checked = true;
+                        // Live preview before saving.
+                        document.documentElement.setAttribute('data-theme', option.dataset.themeValue);
+                    });
+                });
+            });
+        </script>
+
+        <script type="module" src="{% static 'chat/vendor/emoji-picker-element-1.30.2/index.js' %}"></script>
+
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const pickerBtn = document.getElementById('emoji-picker-btn');
+                const pickerContainer = document.getElementById('emoji-picker-container');
+                const emojiInput = document.getElementById('status-emoji-input');
+                const picker = document.querySelector('emoji-picker');
+
+                pickerBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    pickerContainer.style.display = pickerContainer.style.display === 'none' ? 'block' : 'none';
+                });
+
+                // Close picker when clicking outside
+                document.addEventListener('click', (e) => {
+                    if (!pickerContainer.contains(e.target) && e.target !== pickerBtn) {
+                        pickerContainer.style.display = 'none';
+                    }
+                });
+
+                picker.addEventListener('emoji-click', event => {
+                    const emoji = event.detail.unicode;
+                    pickerBtn.innerText = emoji;
+                    emojiInput.value = emoji;
+                    pickerContainer.style.display = 'none';
+                });
+            });
+        </script>
+</div>
+
+<div style="margin-bottom: 20px;">
+    <label style="display: block; margin-bottom: 10px;">Notifications</label>
+    <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 400;">
+        <input type="checkbox" name="do_not_disturb" style="width: auto; margin: 0;"
+            {% if form.instance.do_not_disturb %}checked{% endif %}>
+        Do Not Disturb — mute all notifications
+    </label>
+</div>
+
+<div style="margin-bottom: 20px;">
+    <label style="display: block; margin-bottom: 10px;">Password</label>
+    <button type="button" class="btn-secondary"
+        onclick="document.getElementById('password-modal').classList.add('active')">Change Password</button>
+</div>
+
+<button type="submit" style="width: 100%; margin-top: 10px;">Save Changes</button>
+</form>
+
+<section id="push-settings" class="push-settings" aria-labelledby="push-settings-title"
+    data-configured="{% if push_configured %}1{% else %}0{% endif %}"
+    data-csrf="{{ csrf_token }}"
+    data-config-url="{% url 'push_config' %}"
+    data-subscribe-url="{% url 'push_subscribe' %}"
+    data-unsubscribe-url="{% url 'push_unsubscribe' %}">
+    <h3 id="push-settings-title">Push Notifications</h3>
+    <p class="push-intro">Get alerts for direct messages, @mentions and new channel messages even when Flack isn't open. Muted channels and Do Not Disturb still apply.</p>
+    {% if push_configured %}
+    <p id="push-status" class="push-status" role="status" aria-live="polite">Checking this device&hellip;</p>
+    <button type="button" id="push-toggle" class="btn-secondary push-toggle" disabled>Enable Push Notifications on this device</button>
+    {% else %}
+    <p id="push-status" class="push-status" data-state="unconfigured" role="status">Push notifications have not been configured by the server admin.</p>
+    {% endif %}
+    <p class="push-device-count">Devices with push enabled: <strong id="push-device-count">{{ push_device_count }}</strong></p>
+    <p id="push-ios-note" class="push-ios-note">iPhone/iPad: in Safari, tap Share &rarr; Add to Home Screen, then open Flack from your Home Screen to enable push notifications.</p>
+</section>
+
+<!-- Change Password modal -->
+<div id="password-modal" class="modal-overlay {% if open_password_modal %}active{% endif %}"
+    onclick="if (event.target === this) this.classList.remove('active')">
+    <div class="modal-content" style="width: 420px;">
+        <button type="button" class="modal-close"
+            onclick="document.getElementById('password-modal').classList.remove('active')">&times;</button>
+        <h2 style="margin-top: 0;">Change Password</h2>
+        <form method="post" autocomplete="off">
+            {% csrf_token %}
+            <input type="hidden" name="form_type" value="password">
+
+            {% if password_form.errors %}
+            <div class="password-error-banner" role="alert" data-password-error>
+                <strong>Could not change your password.</strong>
+                <ul>
+                    {% for field in password_form %}{% for err in field.errors %}<li>{{ err }}</li>{% endfor %}{% endfor %}
+                    {% for err in password_form.non_field_errors %}<li>{{ err }}</li>{% endfor %}
+                </ul>
+                <p>Try again with a different password.</p>
+            </div>
+            {% endif %}
+
+            <label for="{{ password_form.old_password.id_for_label }}">Current Password</label>
+            {{ password_form.old_password }}
+            {{ password_form.old_password.errors }}
+
+            <label for="{{ password_form.new_password1.id_for_label }}">New Password</label>
+            {{ password_form.new_password1 }}
+            {% include 'chat/_password_rules.html' with rules_id='change-password-rules' rules_for='id_new_password1' %}
+            {{ password_form.new_password1.errors }}
+
+            <label for="{{ password_form.new_password2.id_for_label }}">Confirm New Password</label>
+            {{ password_form.new_password2 }}
+            {{ password_form.new_password2.errors }}
+
+            <button type="submit" style="width: 100%; margin-top: 16px;">Update Password</button>
+        </form>
+    </div>
+</div>
+</div>
+<script src="{% static 'chat/password_rules.js' %}?v=1"></script>
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends 'chat/base.html' %}
+{% load chat_extras %}
+
+{% block title %}Search Results - Flack{% endblock %}
+
+{% block content %}
+<div style="max-width: 1600px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h1>Search Results</h1>
+        <a href="{% url 'channel_list' %}" class="btn-secondary">Back to Channels</a>
+    </div>
+
+    <form method="GET" action="{% url 'search_messages' %}" style="margin-bottom: 30px; display: flex; gap: 10px;">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search messages..."
+            style="flex-grow: 1; padding: 16px; border-radius: 4px; border: 1px solid var(--border-subtle); background: var(--surface); color: white; font-size: 16px;">
+        <button type="submit" class="btn-primary">Search</button>
+    </form>
+
+    {% if query %}
+    <p style="color: var(--text-muted); margin-bottom: 20px;">
+        Found {{ total }} result{{ total|pluralize }} for "{{ query }}":
+    </p>
+
+    {% if total %}
+    <div style="display: flex; flex-direction: column; gap: 15px;">
+        {% for message in results %}
+        <div
+            style="background: rgba(255, 255, 255, 0.05); padding: 15px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1);">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 0.9em;">
+                <strong>{{ message.user.username }}</strong>
+                <time class="local-time" datetime="{{ message.timestamp|utc_iso }}" data-time-format="datetime" style="color: var(--text-muted);" title="{{ message.timestamp|utc_full }}">{{ message.timestamp|utc_datetime }}</time>
+            </div>
+            <div style="margin-bottom: 10px; color: var(--text-main);">
+                {{ message.content|highlight:terms }}
+            </div>
+            <div style="font-size: 0.85em; color: var(--text-soft);">
+                in <a href="{% url 'chat_room' message.channel.id %}#message-{{ message.id }}" style="color: var(--primary-color);">
+                    {% if message.channel.is_private and not message.channel.group %}
+                    Direct Message
+                    {% else %}
+                    # {{ message.channel.name }}
+                    {% endif %}
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    {% if results.paginator.num_pages > 1 %}
+    <div class="pagination"
+        style="margin-top: 20px; text-align: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; align-items: center;">
+        {% if results.has_previous %}
+        <a href="?q={{ query|urlencode }}&page=1" class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="First page">&laquo;</a>
+        <a href="?q={{ query|urlencode }}&page={{ results.previous_page_number }}" class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Previous page">Prev</a>
+        {% endif %}
+
+        {% for p in page_range %}
+        {% if p == results.paginator.ELLIPSIS %}
+        <span style="padding: 5px 4px; color: var(--text-soft); font-size: 0.9em;">{{ p }}</span>
+        {% elif p == results.number %}
+        <span class="btn-secondary" aria-current="page"
+            style="padding: 5px 12px; font-size: 0.9em; background: var(--primary-color); color: #fff; border-color: var(--primary-color); cursor: default;">{{ p }}</span>
+        {% else %}
+        <a href="?q={{ query|urlencode }}&page={{ p }}" class="btn-secondary" style="padding: 5px 12px; font-size: 0.9em;">{{ p }}</a>
+        {% endif %}
+        {% endfor %}
+
+        {% if results.has_next %}
+        <a href="?q={{ query|urlencode }}&page={{ results.next_page_number }}" class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Next page">Next</a>
+        <a href="?q={{ query|urlencode }}&page={{ results.paginator.num_pages }}" class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Last page">&raquo;</a>
+        {% endif %}
+    </div>
+    <div style="margin-top: 12px; text-align: center; color: var(--text-soft); font-size: 0.85em;">
+        Page {{ results.number }} of {{ results.paginator.num_pages }}
+    </div>
+    {% endif %}
+    {% else %}
+    <div style="text-align: center; padding: 40px; color: var(--border-subtle-hover); font-style: italic;">
+        No messages found matching your query.
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

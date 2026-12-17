@@ -1,0 +1,18 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#4489c0">
+    <title>Offline - Flack</title>
+    <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=28">
+</head>
+<body>
+    <div class="container offline-page">
+        <img class="offline-icon" src="{% static 'chat/images/icons/icon-192.png' %}" alt="Flack" width="96" height="96">
+        <h1>You're offline</h1>
+        <p>Flack can't reach the server right now. Check your connection, then try again.</p>
+        <a class="btn-secondary offline-retry" href="/">Try again</a>
+    </div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{% extends 'chat/base.html' %}
+
+{% block title %}Login - Flack{% endblock %}
+
+{% block container_class %}login-container{% endblock %}
+
+{% block content %}
+<h1>Welcome Back</h1>
+<form method="post" class="auth-form">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Login to Chat</button>
+</form>
+{% if registration_enabled %}
+<p style="margin-top: 20px; font-size: 0.9em; color: var(--text-soft);">
+    Don't have an account? <a href="{% url 'register' %}" style="color: var(--primary-color); font-weight: 600;">Sign up here</a>
+</p>
+{% else %}
+<p style="margin-top: 20px; font-size: 0.9em; color: var(--text-soft);">
+    Need an account? Ask an administrator.
+</p>
+{% endif %}
+{% endblock %}

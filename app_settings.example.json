@@ -1,0 +1,5 @@
+{
+  "age_gate_enabled": true,
+  "registration_enabled": false,
+  "geofence_enabled": false
+}

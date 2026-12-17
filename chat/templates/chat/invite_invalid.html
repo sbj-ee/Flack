@@ -1,0 +1,16 @@
+{% extends 'chat/base.html' %}
+{% load static %}
+
+{% block title %}Invite - Flack{% endblock %}
+
+{% block container_class %}login-container{% endblock %}
+
+{% block content %}
+<h1>Invite link problem</h1>
+<div class="password-error-banner invite-error" role="alert" data-invite-error>
+    <strong>{{ invite_error }}</strong>
+</div>
+<p style="margin-top: 20px; text-align: center;">
+    <a href="{% url 'login' %}" style="color: var(--primary-color);">Back to login</a>
+</p>
+{% endblock %}

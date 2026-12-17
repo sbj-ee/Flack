@@ -1,0 +1,84 @@
+# Sample nginx reverse-proxy config for Flack.
+#
+# nginx terminates TLS, serves static files directly, and proxies everything
+# else (HTTP + WebSocket) to the gunicorn/uvicorn web tier. Uploaded media is
+# NOT served directly: /media/ goes to the app, which checks the login and
+# channel access, then hands the file back to nginx with X-Accel-Redirect
+# (set DJANGO_USE_X_ACCEL_REDIRECT=True in flack.env).
+#
+# Replace flack.example.com, the certificate paths and /srv/flack, then put
+# this in /etc/nginx/sites-available/. (No nginx at all? See
+# deploy/TAILSCALE_SERVE.md for running behind tailscale serve instead.)
+
+upstream flack_web {
+    # Must match `bind` in gunicorn.conf.py (GUNICORN_BIND).
+    server 127.0.0.1:8000;
+}
+
+# Plain HTTP: redirect everything to HTTPS.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name flack.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name flack.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/flack.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/flack.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    # File uploads (avatars, attachments): matches the app's 10 MB limit.
+    client_max_body_size 10m;
+
+    # --- Static: served by nginx, never the app ---
+    location /static/ {
+        alias /srv/flack/staticfiles/;   # = Django STATIC_ROOT
+        access_log off;
+        expires 30d;
+    }
+
+    # --- Uploaded media: authorized by the app, delivered by nginx ---
+    # Requests for /media/... go to Django (protected_media view). If allowed,
+    # Django answers with X-Accel-Redirect: /internal-media/<path> and nginx
+    # serves the file from this internal-only location. Clients can never
+    # request /internal-media/ directly.
+    location /internal-media/ {
+        internal;
+        alias /srv/flack/media/;         # = Django MEDIA_ROOT
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cache-Control "private, max-age=3600" always;
+    }
+
+    # --- WebSocket endpoints (ws/...): needs the Upgrade dance ---
+    location /ws/ {
+        proxy_pass http://flack_web;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # WebSockets are long-lived; don't time them out early.
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # --- Everything else (including /media/): regular HTTP to the app ---
+    location / {
+        proxy_pass http://flack_web;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Drives Django's SECURE_PROXY_SSL_HEADER (DJANGO_BEHIND_TLS_PROXY=True)
+        # so request.is_secure() is correct behind TLS termination.
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

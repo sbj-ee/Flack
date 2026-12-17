@@ -1,0 +1,5 @@
+# MySQL/MariaDB driver for DATABASE_URL=mysql://... (see deploy/DATABASE.md).
+# PyMySQL is pure Python (no system libraries or compiler). settings.py registers it
+# as MySQLdb automatically when mysqlclient is not installed.
+# Alternative: mysqlclient==2.3.2 (C extension; needs MariaDB/MySQL client dev libs).
+PyMySQL==1.2.4

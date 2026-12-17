@@ -1,0 +1,249 @@
+{% extends 'chat/base.html' %}
+{% load static %}
+{% load chat_extras %}
+
+{% block title %}{{ channel.name }} - Flack{% endblock %}
+
+{% block container_class %}chat-page{% endblock %}
+
+{% block extra_head %}
+{# Third-party libraries are vendored (pinned) under static/chat/vendor/; see its README. #}
+<link rel="stylesheet" href="{% static 'chat/vendor/highlight-11.9.0/atom-one-dark.min.css' %}">
+<script src="{% static 'chat/vendor/highlight-11.9.0/highlight.min.js' %}"></script>
+<script type="module" src="{% static 'chat/vendor/emoji-picker-element-1.30.2/index.js' %}"></script>
+<script src="{% static 'chat/vendor/marked-18.4.2/marked.umd.js' %}"></script>
+<script src="{% static 'chat/vendor/dompurify-3.5.1/purify.min.js' %}"></script>
+<script>
+    window.channelId = {{ channel.id }};
+    window.currentUser = "{{ request.user.username }}";
+    window.currentUserId = {{ request.user.id }};
+    window.isSuperuser = "{{ request.user.is_superuser|yesno:'true,false' }}";
+    window.isMod = {% if request.user.is_staff or request.user.is_superuser %}true{% else %}false{% endif %};
+    window.userTimezone = "{{ user_timezone }}";
+</script>
+<script src="{% static 'chat/reconnect.js' %}?v=1"></script>
+<script src="{% static 'chat/scroll.js' %}?v=1"></script>
+<script src="{% static 'chat/chat.js' %}?v=33"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        if (window.connectWebSocket && window.channelId) {
+            window.connectWebSocket(window.channelId);
+        }
+    });
+</script>
+{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem;">
+    <div style="display: flex; align-items: center; gap: 15px;">
+        <div>
+            <h2 style="margin: 0;">
+                {% if channel.is_private and not channel.group %}
+                {% with other_user=channel|get_dm_user:request.user %}
+                <span id="dm-presence-indicator" data-user-id="{{ other_user.id }}"
+                    class="presence-dot {% if other_user|is_online %}status-online{% else %}status-offline{% endif %}"></span>
+                {{ other_user.username }}
+                {% endwith %}
+                {% else %}
+                # {{ channel.name }}
+                {% endif %}
+            </h2>
+            {% if channel.topic and not channel.is_private %}
+            <p style="margin: 5px 0 0 0; color: var(--text-soft); font-size: 0.9em;">{{ channel.topic }}</p>
+            {% endif %}
+        </div>
+        {% if channel.is_private and not channel.group %}
+        <form method="post" action="{% url 'delete_channel' channel.id %}" style="margin: 0;"
+              onsubmit="return confirm('Delete this conversation? This cannot be undone.');">
+            {% csrf_token %}
+            <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; font-size: 1.2em; padding: 5px;" title="Delete conversation">✕</button>
+        </form>
+        {% elif request.user.is_superuser %}
+        <a href="{% url 'edit_channel' channel.id %}" class="btn-outline">Edit Channel</a>
+        {% endif %}
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+        <button type="button" id="mute-btn" class="btn-outline" onclick="toggleMute()"
+            title="{% if is_muted %}Unmute this channel{% else %}Mute notifications for this channel{% endif %}">
+            {% if is_muted %}🔕 Muted{% else %}🔔 Mute{% endif %}
+        </button>
+        <a href="{% url 'channel_list' %}" class="btn-secondary">Back to Channels <span id="back-unread-badge" class="unread-badge"{% if not other_unread_count %} hidden{% endif %} title="Unread messages in other channels">{{ other_unread_count|default:0 }}</span></a>
+    </div>
+</div>
+
+<div class="chat-log-wrap">
+<div id="chat-log" data-oldest-id="{{ oldest_id|default:'' }}" data-has-older="{% if has_older %}1{% else %}0{% endif %}">
+    <div id="pinned-zone"></div>
+    <div id="load-older-indicator" style="display:none; text-align:center; padding:8px; color:var(--text-soft); font-size:0.85em;">
+        Loading older messages…
+    </div>
+    {% for message in messages %}
+    {% if first_unread_id and message.id == first_unread_id %}
+    <div class="unread-divider"><span>New messages</span></div>
+    {% endif %}
+    {% include 'chat/_message.html' %}
+    {% endfor %}
+</div>
+</div>
+
+<!-- Staged attachment preview (paste / drop / picker), shown before sending -->
+<div id="attachment-preview" class="attachment-preview" hidden aria-live="polite">
+    <div class="attachment-preview-thumb" id="attachment-preview-thumb"></div>
+    <div class="attachment-preview-info">
+        <span class="attachment-preview-name" id="attachment-preview-name"></span>
+        <span class="attachment-preview-size" id="attachment-preview-size"></span>
+    </div>
+    <button type="button" id="attachment-preview-remove" class="attachment-preview-remove" aria-label="Remove attachment" title="Remove attachment">&times;</button>
+</div>
+<p id="attachment-error" class="attachment-error" role="alert" hidden></p>
+
+<div style="display: flex; gap: 10px; margin-bottom: 2rem; align-items: flex-start; flex-direction: column;">
+    <!-- Typing Indicator -->
+    <div id="typing-indicator"
+        style="height: 20px; font-size: 0.8rem; color: var(--text-soft); margin-left: 5px; font-style: italic;"></div>
+    <!-- Formatting toolbar -->
+    <div id="format-toolbar" style="display:flex; gap:4px; margin-bottom:6px;">
+        <button type="button" class="fmt-btn" onclick="applyFormat('**','**')" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
+        <button type="button" class="fmt-btn" onclick="applyFormat('*','*')" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
+        <button type="button" class="fmt-btn" onclick="applyFormat('~~','~~')" title="Strikethrough"><s>S</s></button>
+        <button type="button" class="fmt-btn" onclick="applyFormat('`','`')" title="Inline code"
+            style="font-family: monospace;">&lt;/&gt;</button>
+        <button type="button" class="fmt-btn" onclick="applyFormat('[','](url)')" title="Link">🔗</button>
+    </div>
+    <!-- Main Chat Input -->
+    {{ mention_users|json_script:"mention-users-data" }}
+    {{ slash_commands|json_script:"slash-commands-data" }}
+    <div style="width: 100%; display: flex; gap: 10px; position: relative;">
+        <div id="mention-box" class="mention-box" style="display:none;"></div>
+        <div id="command-box" class="mention-box" style="display:none;"></div>
+        <input id="chat-message-input" type="text" placeholder="Type your message..." autocomplete="off"
+            maxlength="{{ max_message_length }}" style="margin-bottom: 0; flex-grow: 1;">
+
+        <!-- Markdown Help -->
+        <div style="position: relative;">
+            <button type="button"
+                onclick="document.getElementById('markdown-help-popover').style.display = document.getElementById('markdown-help-popover').style.display === 'none' ? 'block' : 'none'"
+                style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-muted); padding: 0 5px;"
+                title="Markdown Help">
+                <span
+                    style="border: 1px solid var(--text-muted); border-radius: 50%; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold;">?</span>
+            </button>
+            <div id="markdown-help-popover"
+                style="display: none; position: absolute; bottom: 120%; right: -10px; width: 240px; background: var(--surface); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 1000; font-size: 0.85rem;">
+                <h4 style="margin: 0 0 8px; color: var(--primary-color);">Formatting help</h4>
+                <ul style="padding-left: 15px; margin: 0; color: var(--text-main);">
+                    <li>**bold**</li>
+                    <li>*italics*</li>
+                    <li>`code`</li>
+                    <li>> quote</li>
+                    <li>- list item</li>
+                    <li>```language<br>code block<br>```</li>
+                </ul>
+            </div>
+        </div>
+
+        <button id="image-upload-trigger" type="button"
+            style="background: none; border: none; font-size: 1.1rem; cursor: pointer; padding: 0 2px;"
+            title="Upload Image">🖼️</button>
+        <button id="emoji-trigger" type="button"
+            style="background: none; border: none; font-size: 1.1rem; cursor: pointer; padding: 0 2px;">😀</button>
+        <div id="emoji-picker-popover"
+            style="display: none; position: absolute; bottom: 100%; right: 60px; z-index: 1000;">
+            <emoji-picker class="dark" data-source="{% static 'chat/vendor/emoji-picker-element-data-1.9.0/en/emojibase/data.json' %}"></emoji-picker>
+        </div>
+        <input id="chat-message-submit" type="button" value="Send">
+    </div>
+
+    <!-- Collapsible/Integrated File Upload -->
+    <div style="width: 100%; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 10px;">
+        <small style="color: var(--text-soft); display: block; margin-bottom: 5px;">Or upload a file:</small>
+        <form id="file-upload-form" method="post" action="{% url 'send_message' %}" enctype="multipart/form-data"
+            style="background: rgba(255,255,255,0.02); padding: 10px; border-radius: 8px; display: flex; gap: 10px; align-items: center;">
+            {% csrf_token %}
+            <input type="hidden" name="channel" value="{{ channel.id }}">
+
+            <input type="text" name="content" placeholder="Optional caption..."
+                style="margin-bottom: 0; flex-grow: 1; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: white; padding: 8px; border-radius: 4px; font-size: 0.9em;">
+
+            <input type="file" name="attachment" style="color: white; font-size: 0.9em;">
+            <button type="submit" style="padding: 6px 12px; font-size: 0.9em;">Upload</button>
+        </form>
+    </div>
+</div>
+</div>
+
+<!-- Thread Sidebar HTML -->
+<div id="thread-sidebar">
+    <div class="thread-header">
+        <h3 style="margin:0; font-size: 1.1rem;">Thread</h3>
+        <button onclick="closeThread()"
+            style="background:none; border:none; color:var(--text-soft); font-size:1.5rem; cursor:pointer;">&times;</button>
+    </div>
+    <div class="thread-body" id="thread-messages">
+        <!-- Replies go here -->
+    </div>
+    <div class="thread-footer">
+        <div id="thread-format-toolbar" style="display:flex; gap:4px; margin-bottom:6px;">
+            <button type="button" class="fmt-btn" onclick="applyFormat('**','**','thread-input')" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
+            <button type="button" class="fmt-btn" onclick="applyFormat('*','*','thread-input')" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
+            <button type="button" class="fmt-btn" onclick="applyFormat('~~','~~','thread-input')" title="Strikethrough"><s>S</s></button>
+            <button type="button" class="fmt-btn" onclick="applyFormat('`','`','thread-input')" title="Inline code"
+                style="font-family: monospace;">&lt;/&gt;</button>
+            <button type="button" class="fmt-btn" onclick="applyFormat('[','](url)','thread-input')" title="Link">🔗</button>
+        </div>
+        <div style="display: flex; gap: 10px; position: relative;">
+            <input id="thread-input" type="text" placeholder="Reply..." maxlength="{{ max_message_length }}"
+                style="flex-grow: 1; padding: 10px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); color: white;">
+
+            <button id="thread-file-trigger" type="button" title="Attach a file"
+                style="background: none; border: none; font-size: 1.3rem; cursor: pointer;">🖼️</button>
+            <input id="thread-file-input" type="file" style="display:none;"
+                accept=".pdf,.png,.jpg,.jpeg,.gif,.txt">
+
+            <button id="thread-emoji-trigger" type="button"
+                style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">😀</button>
+            <div id="thread-emoji-picker-popover"
+                style="display: none; position: absolute; bottom: 100%; right: 80px; z-index: 1000;">
+                <emoji-picker class="dark" data-source="{% static 'chat/vendor/emoji-picker-element-data-1.9.0/en/emojibase/data.json' %}"></emoji-picker>
+            </div>
+
+            <button onclick="sendReply()"
+                style="padding: 0 15px; background: var(--primary-color); border: none; border-radius: 4px; color: white; cursor: pointer; font-weight: bold;">Send</button>
+        </div>
+    </div>
+</div>
+<!-- Drop overlay shown while dragging files over the chat room -->
+<div id="drop-overlay" class="drop-overlay" hidden aria-hidden="true">
+    <div class="drop-overlay-box">
+        <span class="drop-overlay-icon" aria-hidden="true">📎</span>
+        <span class="drop-overlay-text">Drop file to attach</span>
+        <span class="drop-overlay-hint">Images, PDF or TXT up to 10 MB</span>
+    </div>
+</div>
+
+<!-- Image lightbox -->
+<div id="image-lightbox" class="lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" hidden>
+    <div class="lightbox-backdrop" data-lightbox-close></div>
+    <div class="lightbox-content">
+        <img id="lightbox-image" class="lightbox-image" src="" alt="">
+        <div class="lightbox-bar">
+            <span id="lightbox-caption" class="lightbox-caption"></span>
+            <a id="lightbox-download" class="lightbox-download" href="" download>Download</a>
+            <button type="button" id="lightbox-close" class="lightbox-close" data-lightbox-close aria-label="Close image viewer">&times; Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- Delete confirmation -->
+<div id="delete-dialog" class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-text" hidden>
+    <div class="confirm-backdrop" data-delete-cancel></div>
+    <div class="confirm-box">
+        <h3 id="delete-dialog-title">Delete message?</h3>
+        <p id="delete-dialog-text">This permanently deletes the message for everyone in this channel.</p>
+        <div class="confirm-actions">
+            <button type="button" id="delete-cancel" class="btn-secondary" data-delete-cancel>Cancel</button>
+            <button type="button" id="delete-confirm" class="btn-danger">Delete</button>
+        </div>
+    </div>
+</div>
+{% endblock %}

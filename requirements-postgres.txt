@@ -1,0 +1,3 @@
+# PostgreSQL driver for DATABASE_URL=postgres://... (see deploy/DATABASE.md).
+# psycopg 3 binary wheels: no system libpq/compiler needed.
+psycopg[binary]==3.3.10

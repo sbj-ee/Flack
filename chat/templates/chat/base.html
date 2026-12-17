@@ -1,0 +1,31 @@
+{% load static %}
+<!DOCTYPE html>
+<html data-theme="{{ current_theme }}" data-user-timezone="{{ user_timezone }}">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="{% static 'chat/images/favicon.png' %}">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#4489c0">
+    <link rel="apple-touch-icon" href="{% static 'chat/images/icons/apple-touch-icon.png' %}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Flack">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>{% block title %}Flack{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'chat/style.css' %}?v=28">
+    <script src="{% static 'chat/reconnect.js' %}?v=1"></script>
+    <script src="{% static 'chat/global.js' %}?v=13"></script>
+    <script src="{% static 'chat/push.js' %}?v=1" defer></script>
+    {% block extra_head %}{% endblock %}
+</head>
+
+<body>
+    <div class="container {% block container_class %}{% endblock %}">
+        <span class="app-version" aria-label="Flack version">v{{ app_version }}</span>
+        {% block content %}{% endblock %}
+    </div>
+</body>
+
+</html>

@@ -1,0 +1,22 @@
+Django>=5.2,<5.3
+channels>=4.0.0
+channels_redis>=4.0.0
+# redis-py 6+/8 broke channels_redis 4.x async blocking reads (WebSocket
+# "Timeout reading from redis" -> sockets drop). Pin to the 5.x line.
+redis>=5.0,<6.0
+daphne>=4.0.0
+# Production ASGI serving: gunicorn as the process manager, uvicorn worker
+# (uvicorn[standard] pulls in the websockets/httptools speedups).
+gunicorn>=21.2.0
+uvicorn[standard]>=0.27.0
+pytest-django
+Pillow
+django-apscheduler>=0.6.2
+python-dateutil>=2.8.2
+requests>=2.28.0
+beautifulsoup4>=4.11.0
+geoip2>=4.6.0
+geonamescache>=2.0.0
+qrcode>=8.0,<9.0
+# Web Push (VAPID) delivery for PWA notifications.
+pywebpush>=2.5.0,<3.0
