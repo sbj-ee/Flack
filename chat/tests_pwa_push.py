@@ -630,6 +630,6 @@ class ProfilePushSectionTests(TestCase):
 class VersionTests(TestCase):
     def test_version_is_0_5_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.6.0')
+            self.assertEqual(fh.read().strip(), '0.7.0')
         with override_settings(APP_VERSION='0.4.0'):
             self.assertEqual(Client().get('/health/').json()['version'], '0.4.0')

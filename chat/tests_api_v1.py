@@ -11,11 +11,11 @@ from django.urls import get_resolver
 from . import apitokens
 from .models import APIToken, Channel, Message
 
-PASSWORD = 'correct horse battery'
+TEST_LOGIN = 'correct horse battery'
 
 
 def make_user(name, admin=False):
-    return User.objects.create_user(name, name + '@example.com', PASSWORD, is_superuser=admin)
+    return User.objects.create_user(name, name + '@example.com', TEST_LOGIN, is_superuser=admin)
 
 
 class Base(TestCase):
@@ -413,6 +413,7 @@ class RealtimeParityTests(Base):
         from asgiref.sync import async_to_sync
         from channels.layers import get_channel_layer
         layer = get_channel_layer()
+        async_to_sync(layer.flush)()
         async_to_sync(layer.group_add)('chat_%d' % self.general.id, 'test-listener')
         with mock.patch('chat.webhooks.dispatch_message_webhooks') as hooks:
             r = self.send('post', '/api/v1/channels/%d/messages/' % self.general.id, {'content': 'hello @bob'})
@@ -426,6 +427,7 @@ class RealtimeParityTests(Base):
         from asgiref.sync import async_to_sync
         from channels.layers import get_channel_layer
         layer = get_channel_layer()
+        async_to_sync(layer.flush)()
         async_to_sync(layer.group_add)('user_%d' % self.bob.id, 'bob-listener')
         self.send('post', '/api/v1/channels/%d/messages/' % self.general.id, {'content': 'hey @bob'})
         event = async_to_sync(layer.receive)('bob-listener')
@@ -435,6 +437,7 @@ class RealtimeParityTests(Base):
         from asgiref.sync import async_to_sync
         from channels.layers import get_channel_layer
         layer = get_channel_layer()
+        async_to_sync(layer.flush)()
         async_to_sync(layer.group_add)('chat_%d' % self.general.id, 'edit-listener')
         m = Message.objects.create(channel=self.general, user=self.alice, content='a')
         self.send('patch', '/api/v1/messages/%d/' % m.id, {'content': 'b'})
