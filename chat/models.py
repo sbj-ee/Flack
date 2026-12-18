@@ -362,3 +362,41 @@ class PushSubscription(models.Model):
 
     def __str__(self):
         return f"Push subscription #{self.pk} for {self.user_id}"
+
+
+class OutgoingWebhook(models.Model):
+    """An admin-configured HTTP endpoint that receives a JSON POST when a new
+    message @mentions a target user or is sent in a direct message with one.
+
+    ``target_usernames`` is an optional comma-separated list of usernames to
+    watch (case-insensitive); blank means any user. ``secret``, when set, is
+    used to sign each delivery with HMAC-SHA256 (X-Hub-Signature-256).
+    """
+    name = models.CharField(max_length=100)
+    url = models.URLField(max_length=500)
+    secret = models.CharField(max_length=255, blank=True, default='')
+    enabled = models.BooleanField(default=True)
+    target_usernames = models.CharField(max_length=500, blank=True, default='')
+    on_mention = models.BooleanField(default=True)
+    on_dm = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name', 'id']
+
+    def parsed_target_usernames(self):
+        """Normalized set of lowercased target usernames (empty = any user)."""
+        names = set()
+        for part in (self.target_usernames or '').replace(';', ',').split(','):
+            for token in part.split():
+                token = token.strip().lstrip('@').lower()
+                if token:
+                    names.add(token)
+        return names
+
+    @property
+    def is_signed(self):
+        return bool(self.secret)
+
+    def __str__(self):
+        return self.name

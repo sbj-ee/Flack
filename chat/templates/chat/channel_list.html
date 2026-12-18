@@ -22,7 +22,7 @@
                 {{ user.username|first|upper }}
             </div>
             {% endif %}
-            <span class="presence-dot-overlay status-online" data-user-id="{{ user.id }}"
+            <span class="presence-dot-overlay {% if user|is_online %}status-online{% else %}status-offline{% endif %}" data-user-id="{{ user.id }}"
                 style="width: 12px; height: 12px; border: 2px solid var(--bg-dark);"></span>
         </a>
 

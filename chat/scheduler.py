@@ -99,7 +99,7 @@ def send_scheduled_message(scheduled_message_id):
 
 # A connection whose liveness timestamp is older than this is treated as dead.
 # Must match chat.consumers.PRESENCE_TTL_SECONDS.
-PRESENCE_TTL_SECONDS = 50
+PRESENCE_TTL_SECONDS = 150
 
 
 def _sync_redis():

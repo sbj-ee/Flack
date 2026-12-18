@@ -1,4 +1,4 @@
-"""WebSocket auto-reconnect + presence re-sync and reliable auto-scroll (v0.5.1)."""
+"""WebSocket auto-reconnect + presence re-sync and reliable auto-scroll (v0.6.0)."""
 import json
 import os
 import re
@@ -34,12 +34,12 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
         self.client.force_login(self.user)
 
     def test_version_bumped(self):
-        self.assertEqual(_read('VERSION').strip(), '0.5.1')
+        self.assertEqual(_read('VERSION').strip(), '0.6.0')
 
     def test_base_loads_reconnect_before_global(self):
         html = self.client.get('/').content.decode()
         self.assertIn('chat/reconnect.js?v=1', html)
-        self.assertIn('chat/global.js?v=13', html)
+        self.assertIn('chat/global.js?v=14', html)
         self.assertIn('chat/style.css?v=28', html)
         self.assertLess(html.index('chat/reconnect.js'), html.index('chat/global.js'))
 
@@ -53,8 +53,8 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
             html = self._room(ch)
             self.assertIn('chat/reconnect.js?v=1', html)
             self.assertIn('chat/scroll.js?v=1', html)
-            self.assertIn('chat/chat.js?v=33', html)
-            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=33'))
+            self.assertIn('chat/chat.js?v=34', html)
+            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=34'))
 
     def test_room_wraps_chat_log_for_jump_button(self):
         html = self._room(self.channel)

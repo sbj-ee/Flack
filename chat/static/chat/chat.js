@@ -819,6 +819,20 @@ if (window.chatJsLoaded) {
         }
     }
 
+    // Background/occluded tabs throttle setInterval (Chrome can stretch it to
+    // about 60s), so refresh presence immediately when the tab becomes visible
+    // or focused again instead of waiting for the next interval tick.
+    let chatHeartbeatWakeupsBound = false;
+    function bindChatHeartbeatWakeups() {
+        if (chatHeartbeatWakeupsBound) return;
+        chatHeartbeatWakeupsBound = true;
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) sendChatHeartbeat();
+        });
+        window.addEventListener('focus', sendChatHeartbeat);
+        window.addEventListener('pageshow', sendChatHeartbeat);
+    }
+
     window.connectWebSocket = function (passedChannelId) {
         const chanId = passedChannelId || window.channelId;
         if (!chanId) {
@@ -864,6 +878,7 @@ if (window.chatJsLoaded) {
                 try { sock.send(JSON.stringify({ command: 'presence_sync' })); } catch (e) { /* ignore */ }
                 chatHeartbeat = setInterval(sendChatHeartbeat, 20000);
                 window._chatHeartbeat = chatHeartbeat;
+                bindChatHeartbeatWakeups();
             },
             onMessage: function (e) { handleChatMessage(e); },
             onDown: function () {

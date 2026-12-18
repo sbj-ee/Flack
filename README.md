@@ -2,7 +2,7 @@
 
 Flack is a real-time chat application built with Django and Django Channels, featuring a modern dark-mode interface and instant messaging capabilities.
 
-**Current version: v0.5.1.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
+**Current version: v0.6.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
 
 ## ✨ Features
 
@@ -27,7 +27,7 @@ Flack is a real-time chat application built with Django and Django Channels, fea
 - **Mute & Do-Not-Disturb**: Mute notifications for a specific channel, or switch on Do-Not-Disturb to silence everything.
 - **Unread Divider**: A "New messages" line marks where you left off, and the view jumps there on open.
 - **Live Unread Badges**: The channel list shows an unread count badge on each channel and DM. Inside a room, the **Back to Channels** button shows how many unread messages are waiting in your other channels. Both update live over the WebSocket (`channel_activity` event) without a reload. Muted channels show no badge and are left out of the totals, and the server only sends activity for channels you can access.
-- **App Version**: Every page shows the app version (e.g. `v0.5.1`) at the top-right inside the card. `/health/` reports it as JSON.
+- **App Version**: Every page shows the app version (e.g. `v0.6.0`) at the top-right inside the card. `/health/` reports it as JSON.
 - **Multiple Channels**: Create and join different chat rooms.
 - **Group Access Control**: Restrict channels to specific user groups (managed by admins); only members of a group can access — or assign a new channel to — that group.
 - **Group Access Requests**: Users can request to join a group; admins are notified in real time and review pending requests in the dashboard, approving (one click adds the member) or denying — with the requester notified of the outcome.
@@ -111,6 +111,51 @@ Superusers get a management console for users, groups, channels, and the geofenc
 
 ![Admin Dashboard](screenshots/admin_dashboard.png)
 
+### Outgoing Webhooks
+
+Admins can configure **Outgoing Webhooks** in the Admin Dashboard (`/custom_admin/`). Each enabled webhook receives an HTTP `POST` with a JSON body when a new message:
+
+- **mentions** a user (`@username`) and *On mention* is enabled, or
+- is sent in a **direct message** with a user and *On DM* is enabled.
+
+Fields:
+
+- **Name**: a label for the webhook.
+- **URL**: an `http://` or `https://` endpoint, e.g. `https://hooks.example.com/flack`.
+- **Secret** (optional): when set, every delivery carries an `X-Hub-Signature-256` header. The secret is never displayed again after saving; the list only shows *Signed* or *None*.
+- **Target usernames** (optional): comma-separated usernames to watch, e.g. `bot, assistant`, matched case-insensitively. Leave blank to match any user.
+- **Enabled**, **On mention**, **On DM**: toggles. Existing webhooks can be enabled/disabled or deleted from the same section.
+
+The sender is never counted as a target, so a user mentioning themselves, or writing in a DM where they are the only matching target, does not trigger a webhook.
+
+Example payload:
+
+```json
+{
+  "event": "mention",
+  "timestamp": "2026-01-31T20:00:00Z",
+  "sender": "alice",
+  "channel": {"id": 1, "name": "general", "is_dm": false},
+  "message": {"id": 42, "body": "hello @bot", "created_at": "2026-01-31T20:00:00Z"},
+  "mentioned_usernames": ["bot"]
+}
+```
+
+`event` is `"dm"` when the DM rule matched, otherwise `"mention"`. Timestamps are ISO-8601 UTC.
+
+Requests are sent with `Content-Type: application/json` and `User-Agent: Flack-Webhook/<version>` from a background thread with a 5 second timeout. Failures are logged and never affect message delivery.
+
+**Verifying the signature.** Compute HMAC-SHA256 over the exact raw request body bytes, keyed with the secret, and compare it in constant time with the header value after the `sha256=` prefix:
+
+```python
+import hashlib
+import hmac
+
+def verify(secret, raw_body, header_value):
+    expected = "sha256=" + hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, header_value or "")
+```
+
 ## 🔒 Security & Privacy
 
 - **Authenticated media**: `/media/` is never served as public static files. [`chat/media_views.py`](chat/media_views.py) requires a login for every file. Attachments are only served to users who can access the message's channel, and unknown or unauthorized files return 404. Path traversal is blocked. Only PNG, JPEG, GIF, and WebP are shown inline; other files download as `application/octet-stream` with `nosniff`. By default Django streams the file (`FileResponse`). Behind nginx, `DJANGO_USE_X_ACCEL_REDIRECT=True` lets nginx deliver it from an internal location after Django authorizes the request.
@@ -134,7 +179,7 @@ Superusers get a management console for users, groups, channels, and the geofenc
 - **Geo**: `geoip2` (MaxMind GeoLite2) for IP location, `geonamescache` for place-name geocoding
 - **Frontend**: Vanilla JavaScript, CSS3, HTML5
 - **Frontend libraries** (vendored, see [`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)): marked 18.4.2 (Markdown), DOMPurify 3.5.1 (sanitization), highlight.js 11.9.0 (code highlighting), emoji-picker-element 1.30.2 with emoji-picker-element-data 1.9.0
-- **Version**: v0.5.1 ([`VERSION`](VERSION))
+- **Version**: v0.6.0 ([`VERSION`](VERSION))
 - **Backend libraries**: `requests` + `beautifulsoup4` (link-preview OpenGraph fetching)
 
 ## 📋 Prerequisites

@@ -112,8 +112,20 @@ def notification_event(message, kind, attachment_name=''):
     }
 
 
+def _dispatch_webhooks(message):
+    """Evaluate outgoing webhooks for a new message. Never raises."""
+    try:
+        from .webhooks import dispatch_message_webhooks
+        dispatch_message_webhooks(message)
+    except Exception:
+        logger.exception("Could not dispatch outgoing webhooks")
+
+
 def notify_new_message(message, attachment_name=''):
     """Send one notification event per eligible recipient. Never raises."""
+    # Outgoing webhooks: evaluated once per new message, independent of the
+    # channel layer and of mute/DND (they notify an external endpoint).
+    _dispatch_webhooks(message)
     layer = get_channel_layer()
     if layer is None:
         return []
@@ -144,6 +156,9 @@ def _push(message, recipients, attachment_name=''):
 async def anotify_new_message(message, attachment_name=''):
     """Async variant for WebSocket consumers. Never raises."""
     from channels.db import database_sync_to_async
+
+    # Outgoing webhooks (once per new message); DB work runs in a thread.
+    await database_sync_to_async(_dispatch_webhooks)(message)
 
     layer = get_channel_layer()
     if layer is None:
