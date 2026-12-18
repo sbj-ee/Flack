@@ -114,9 +114,9 @@ class ChatRoomMarkupTests(PolishFixture):
 
     def test_version_is_0_4_0(self):
         with open(os.path.join(REPO, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.6.0')
+            self.assertEqual(fh.read().strip(), '0.7.0')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.6.0')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.0')
 
 
 class UploadValidationTests(PolishFixture):

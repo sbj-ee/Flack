@@ -2,7 +2,7 @@
 
 Flack is a real-time chat application built with Django and Django Channels, featuring a modern dark-mode interface and instant messaging capabilities.
 
-**Current version: v0.6.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
+**Current version: v0.7.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
 
 ## ✨ Features
 
@@ -27,7 +27,7 @@ Flack is a real-time chat application built with Django and Django Channels, fea
 - **Mute & Do-Not-Disturb**: Mute notifications for a specific channel, or switch on Do-Not-Disturb to silence everything.
 - **Unread Divider**: A "New messages" line marks where you left off, and the view jumps there on open.
 - **Live Unread Badges**: The channel list shows an unread count badge on each channel and DM. Inside a room, the **Back to Channels** button shows how many unread messages are waiting in your other channels. Both update live over the WebSocket (`channel_activity` event) without a reload. Muted channels show no badge and are left out of the totals, and the server only sends activity for channels you can access.
-- **App Version**: Every page shows the app version (e.g. `v0.6.0`) at the top-right inside the card. `/health/` reports it as JSON.
+- **App Version**: Every page shows the app version (e.g. `v0.7.0`) at the top-right inside the card. `/health/` reports it as JSON.
 - **Multiple Channels**: Create and join different chat rooms.
 - **Group Access Control**: Restrict channels to specific user groups (managed by admins); only members of a group can access — or assign a new channel to — that group.
 - **Group Access Requests**: Users can request to join a group; admins are notified in real time and review pending requests in the dashboard, approving (one click adds the member) or denying — with the requester notified of the outcome.
@@ -156,6 +156,58 @@ def verify(secret, raw_body, header_value):
     return hmac.compare_digest(expected, header_value or "")
 ```
 
+## 🔌 JSON API (v1)
+
+Flack has a JSON REST API under `/api/v1/`, described by an OpenAPI 3.1 document at
+[`/api/openapi.json`](/api/openapi.json). Interactive docs with a "Try it" feature are at
+[`/api/docs`](/api/docs).
+
+### API tokens
+
+Signed-in users create personal API tokens on the **API tokens** page (`/tokens/`, linked
+from the channel list and Profile Settings). A token looks like `flk_...`; send it as
+`Authorization: Bearer flk_...`. Only a SHA-256 hash of each token is stored, and the raw
+token is shown only once, when it is created.
+
+- **Full access** tokens can read and write. **Read-only** tokens can use `GET`/`HEAD` only;
+  a write gets `403`.
+- A revoked, invalid, or malformed Bearer token gets `401`. A Bearer header takes
+  precedence over a session cookie and never falls back to it.
+- Bearer requests don't need a CSRF token. Browser-session `POST`/`PATCH`/`DELETE` requests
+  must send the CSRF token in the `X-CSRFToken` header.
+- Tokens can be revoked on the same page, which lists each token's name, prefix, scope,
+  creation time, and last use.
+
+### Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/me/` | The authenticated user |
+| GET | `/api/v1/users/` | Active users with presence and status (`?q=`, `?limit=`) |
+| GET, POST | `/api/v1/channels/` | List visible channels (not DMs) / create a channel |
+| GET | `/api/v1/channels/<id>/` | Channel details |
+| GET | `/api/v1/channels/<id>/members/` | Channel members |
+| GET, POST | `/api/v1/channels/<id>/messages/` | List messages (`?limit=`, `?before=`, `?after=`, `?thread=`) / post a message (optional `parent_id` for a thread reply) |
+| GET, PATCH, DELETE | `/api/v1/messages/<id>/` | Get / edit (author only) / delete (author or admin) |
+| GET, POST | `/api/v1/dms/` | List your DMs / start or get a DM (`{"user_id": ...}` or `{"username": ...}`) |
+| GET | `/api/v1/dms/<id>/`, `/api/v1/dms/<id>/members/` | DM details and participants |
+| GET, POST | `/api/v1/dms/<id>/messages/` | List / post DM messages |
+| GET | `/api/v1/search/?q=...` | Search messages, limited to channels and DMs you can access |
+
+Access rules are the same as in the web UI: group channels require group membership, and
+DMs are visible only to their participants. A channel or message you can't access returns
+`404`. Messages posted, edited, or deleted through the API are broadcast to WebSocket
+clients; new messages also trigger mention notifications, Web Push, live unread badges,
+and outgoing webhooks, just like messages sent over WebSockets.
+
+```bash
+# post a message with an API token
+curl -X POST https://flack.example.com/api/v1/channels/1/messages/ \
+  -H "Authorization: Bearer flk_your_token_here" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "Hello from the API"}'
+```
+
 ## 🔒 Security & Privacy
 
 - **Authenticated media**: `/media/` is never served as public static files. [`chat/media_views.py`](chat/media_views.py) requires a login for every file. Attachments are only served to users who can access the message's channel, and unknown or unauthorized files return 404. Path traversal is blocked. Only PNG, JPEG, GIF, and WebP are shown inline; other files download as `application/octet-stream` with `nosniff`. By default Django streams the file (`FileResponse`). Behind nginx, `DJANGO_USE_X_ACCEL_REDIRECT=True` lets nginx deliver it from an internal location after Django authorizes the request.
@@ -179,7 +231,7 @@ def verify(secret, raw_body, header_value):
 - **Geo**: `geoip2` (MaxMind GeoLite2) for IP location, `geonamescache` for place-name geocoding
 - **Frontend**: Vanilla JavaScript, CSS3, HTML5
 - **Frontend libraries** (vendored, see [`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)): marked 18.4.2 (Markdown), DOMPurify 3.5.1 (sanitization), highlight.js 11.9.0 (code highlighting), emoji-picker-element 1.30.2 with emoji-picker-element-data 1.9.0
-- **Version**: v0.6.0 ([`VERSION`](VERSION))
+- **Version**: v0.7.0 ([`VERSION`](VERSION))
 - **Backend libraries**: `requests` + `beautifulsoup4` (link-preview OpenGraph fetching)
 
 ## 📋 Prerequisites

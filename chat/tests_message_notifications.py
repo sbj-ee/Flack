@@ -290,9 +290,9 @@ class ChannelMessageNotificationTests(NotificationFixture):
 class NotificationVersionTests(NotificationFixture):
     def test_version_is_0_4_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.6.0')
+            self.assertEqual(fh.read().strip(), '0.7.0')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.6.0')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.0')
 
     def test_cache_busters(self):
         html = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()

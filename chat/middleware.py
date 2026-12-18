@@ -20,7 +20,7 @@ AGE_GATE_MAX_AGE = 60 * 60 * 24 * 30  # Remember the acknowledgment for ~30 days
 # slash so probes hitting '/health' get APPEND_SLASH's 301 instead of the gate.
 # '/media/' is NOT exempt: uploads require a login (chat.views.protected_media),
 # and logged-in users skip the gate anyway.
-EXEMPT_PREFIXES = ('/static/', '/admin/', '/health')
+EXEMPT_PREFIXES = ('/static/', '/admin/', '/health', '/api/')
 # Public PWA files (manifest, service worker, offline page) that browsers and
 # OS installers fetch without cookies. They contain nothing private.
 PWA_PUBLIC_PATHS = ('/manifest.webmanifest', '/sw.js', '/offline/')
