@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.template.loader import render_to_string
 from .templatetags.chat_extras import iso_utc
 from .models import Channel, Message
@@ -784,6 +785,8 @@ def custom_admin(request):
     from .invites import invite_list, EXPIRY_PRESETS
     context['invites'] = invite_list()
     context['invite_expiry_presets'] = EXPIRY_PRESETS
+    from .models import OutgoingWebhook
+    context['outgoing_webhooks'] = OutgoingWebhook.objects.all()
     # State from a failed create-user / reset-password POST, so the dashboard
     # can re-render with the error beside the form instead of redirecting.
     context.update(getattr(request, 'admin_form_state', None) or {})
@@ -1296,3 +1299,88 @@ def user_info(request, user_id):
         'status_message': (status.status_message if status else '') or '',
         'member_since': user.date_joined.strftime('%b %Y'),
     })
+
+
+# --- Outgoing webhooks (Admin Dashboard) -------------------------------------
+
+def _valid_webhook_url(url):
+    """True if url is an absolute http:// or https:// URL with a host."""
+    from urllib.parse import urlsplit
+    if not url or len(url) > 500 or any(ch.isspace() for ch in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return False
+    return parts.scheme in ('http', 'https') and bool(host)
+
+
+@login_required
+@require_POST
+def admin_webhook_create(request):
+    if not request.user.is_superuser:
+        return redirect('channel_list')
+    from .models import OutgoingWebhook
+
+    name = (request.POST.get('name') or '').strip()
+    url = (request.POST.get('url') or '').strip()
+    secret = request.POST.get('secret') or ''
+    targets = (request.POST.get('target_usernames') or '').strip()
+
+    errors = []
+    if not name:
+        errors.append('Webhook name is required.')
+    elif len(name) > 100:
+        errors.append('Webhook name must be 100 characters or fewer.')
+    if not _valid_webhook_url(url):
+        errors.append('Webhook URL must be a valid http:// or https:// URL.')
+    if len(secret) > 255:
+        errors.append('Webhook secret must be 255 characters or fewer.')
+    if len(targets) > 500:
+        errors.append('Target usernames must be 500 characters or fewer.')
+    if errors:
+        for err in errors:
+            messages.error(request, err)
+        return redirect('custom_admin')
+
+    OutgoingWebhook.objects.create(
+        name=name,
+        url=url,
+        secret=secret,
+        target_usernames=targets,
+        enabled=request.POST.get('enabled') == 'on',
+        on_mention=request.POST.get('on_mention') == 'on',
+        on_dm=request.POST.get('on_dm') == 'on',
+    )
+    messages.success(request, 'Outgoing webhook "' + name + '" created.')
+    return redirect('custom_admin')
+
+
+@login_required
+@require_POST
+def admin_webhook_toggle(request, webhook_id):
+    if not request.user.is_superuser:
+        return redirect('channel_list')
+    from .models import OutgoingWebhook
+    hook = get_object_or_404(OutgoingWebhook, id=webhook_id)
+    hook.enabled = not hook.enabled
+    hook.save(update_fields=['enabled'])
+    messages.success(
+        request,
+        'Outgoing webhook "' + hook.name + '" ' + ('enabled.' if hook.enabled else 'disabled.'),
+    )
+    return redirect('custom_admin')
+
+
+@login_required
+@require_POST
+def admin_webhook_delete(request, webhook_id):
+    if not request.user.is_superuser:
+        return redirect('channel_list')
+    from .models import OutgoingWebhook
+    hook = get_object_or_404(OutgoingWebhook, id=webhook_id)
+    name = hook.name
+    hook.delete()
+    messages.success(request, 'Outgoing webhook "' + name + '" deleted.')
+    return redirect('custom_admin')

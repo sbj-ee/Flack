@@ -228,7 +228,7 @@ class AppVersionTests(TestCase):
         self.assertEqual(tail.strip(), '', url)
 
     def test_version_file_is_0_4_0(self):
-        self.assertEqual(self._file_version(), '0.5.1')
+        self.assertEqual(self._file_version(), '0.6.0')
         self.assertRegex(self._file_version(), r'^\d+\.\d+\.\d+$')
         self.assertEqual(settings.APP_VERSION, os.environ.get('FLACK_VERSION') or self._file_version())
 
@@ -267,4 +267,4 @@ class AppVersionTests(TestCase):
     def test_health_reports_version(self):
         data = self.client.get('/health/').json()
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(data['version'], '0.5.1')
+            self.assertEqual(data['version'], '0.6.0')

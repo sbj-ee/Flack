@@ -37,7 +37,7 @@ async def get_redis():
 # A connection whose liveness timestamp hasn't been refreshed within this many
 # seconds is considered dead and reaped (see chat/scheduler.py). Clients send a
 # heartbeat well inside this window.
-PRESENCE_TTL_SECONDS = 50
+PRESENCE_TTL_SECONDS = 150
 
 
 class BasePresenceConsumer(AsyncWebsocketConsumer):

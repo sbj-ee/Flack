@@ -425,4 +425,4 @@ class VersionTests(AdminVisibilityFixture):
     def test_version_is_0_4_1(self):
         from django.conf import settings
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.5.1')
+            self.assertEqual(fh.read().strip(), '0.6.0')

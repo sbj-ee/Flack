@@ -450,6 +450,20 @@ function sendGlobalHeartbeat() {
     }
 }
 
+// Background/occluded tabs throttle setInterval (Chrome can stretch it to
+// about 60s), so refresh presence immediately when the tab becomes visible or
+// focused again instead of waiting for the next interval tick.
+let globalHeartbeatWakeupsBound = false;
+function bindGlobalHeartbeatWakeups() {
+    if (globalHeartbeatWakeupsBound) return;
+    globalHeartbeatWakeupsBound = true;
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) sendGlobalHeartbeat();
+    });
+    window.addEventListener('focus', sendGlobalHeartbeat);
+    window.addEventListener('pageshow', sendGlobalHeartbeat);
+}
+
 function applyPresenceSnapshot(ids) {
     if (!Array.isArray(ids)) return;
     const online = new Set(ids.map(function (id) { return String(id); }));
@@ -520,6 +534,7 @@ function connectGlobalSocket() {
             // correct again right after a reconnect (e.g. flack-web restart).
             try { sock.send(JSON.stringify({ command: 'presence_sync' })); } catch (e) { /* ignore */ }
             globalHeartbeat = setInterval(sendGlobalHeartbeat, 20000);
+            bindGlobalHeartbeatWakeups();
         },
         onMessage: handleGlobalMessage,
         onDown: function () {

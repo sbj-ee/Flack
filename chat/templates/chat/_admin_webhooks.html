@@ -1,0 +1,46 @@
+
+    <!-- Outgoing webhooks -->
+    <div class="admin-webhooks" id="outgoing-webhooks" style="background: rgba(0,0,0,0.2); padding: 20px; border-radius: 12px; margin-top: 20px;">
+        <h2 style="margin-top:0;">Outgoing Webhooks</h2>
+        <p style="font-size:0.85em; color:var(--text-soft); margin-top:6px;">
+            Send a JSON POST to an external URL when a new message @mentions a target user or is sent in a direct message with one.
+            Leave target usernames blank to match any user. If a secret is set, each delivery is signed with
+            <code>X-Hub-Signature-256</code> (HMAC-SHA256). Secrets are never shown again after saving.
+        </p>
+
+        {% for hook in outgoing_webhooks %}
+        <div class="webhook-row" data-webhook-id="{{ hook.id }}" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:rgba(255,255,255,0.05); padding:8px 12px; border-radius:6px; margin-bottom:6px;">
+            <span>
+                <strong>{{ hook.name }}</strong>
+                — <code>{{ hook.url }}</code>
+                <span style="color:var(--text-soft);">· Targets: {% if hook.target_usernames %}{{ hook.target_usernames }}{% else %}Any user{% endif %}</span>
+                {% if hook.on_mention %}<span class="badge">Mention</span>{% endif %}
+                {% if hook.on_dm %}<span class="badge">DM</span>{% endif %}
+                <span class="badge">{% if hook.is_signed %}Signed{% else %}None{% endif %}</span>
+                <span class="badge">{% if hook.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+            </span>
+            <span style="display:flex; gap:5px;">
+                <form method="post" action="{% url 'admin_webhook_toggle' hook.id %}">{% csrf_token %}
+                    <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer;">{% if hook.enabled %}Disable{% else %}Enable{% endif %}</button>
+                </form>
+                <form method="post" action="{% url 'admin_webhook_delete' hook.id %}" onsubmit="return confirm('Delete this webhook?');">{% csrf_token %}
+                    <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer; background:var(--danger-color); color:#fff;">Delete</button>
+                </form>
+            </span>
+        </div>
+        {% empty %}
+        <p style="color:var(--border-subtle-hover); font-style:italic;">No outgoing webhooks configured.</p>
+        {% endfor %}
+
+        <form method="post" action="{% url 'admin_webhook_create' %}" autocomplete="off" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center;">
+            {% csrf_token %}
+            <input type="text" name="name" maxlength="100" placeholder="Name" class="admin-input" aria-label="Webhook name" required style="flex:1; min-width:120px;">
+            <input type="url" name="url" maxlength="500" placeholder="https://hooks.example.com/flack" class="admin-input" aria-label="Webhook URL" required style="flex:2; min-width:200px;">
+            <input type="password" name="secret" maxlength="255" autocomplete="new-password" placeholder="Secret (optional)" class="admin-input" aria-label="Webhook secret" style="flex:1; min-width:140px;">
+            <input type="text" name="target_usernames" maxlength="500" placeholder="bot, assistant" class="admin-input" aria-label="Target usernames" style="flex:1; min-width:140px;">
+            <label><input type="checkbox" name="enabled" checked> Enabled</label>
+            <label><input type="checkbox" name="on_mention" checked> On mention</label>
+            <label><input type="checkbox" name="on_dm" checked> On DM</label>
+            <button type="submit" class="btn-primary" style="padding:6px 12px;">Add webhook</button>
+        </form>
+    </div>
