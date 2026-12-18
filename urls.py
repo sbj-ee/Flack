@@ -6,10 +6,29 @@ from chat import pwa
 from chat.media_views import protected_media
 from chat.forms import ThrottledAuthenticationForm
 from django.contrib.auth import views as auth_views
+from chat import api_v1, token_views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('health/', views.health, name='health'),
+    # JSON REST API v1, OpenAPI spec, and docs.
+    path('api/openapi.json', api_v1.openapi_spec, name='api_openapi'),
+    path('api/docs', api_v1.docs, name='api_docs'),
+    path('api/docs/', api_v1.docs),
+    path('api/v1/me/', api_v1.me, name='api_v1_me'),
+    path('api/v1/users/', api_v1.users, name='api_v1_users'),
+    path('api/v1/channels/', api_v1.channels, name='api_v1_channels'),
+    path('api/v1/channels/<int:channel_id>/', api_v1.channel_detail, name='api_v1_channel'),
+    path('api/v1/channels/<int:channel_id>/members/', api_v1.channel_members, name='api_v1_channel_members'),
+    path('api/v1/channels/<int:channel_id>/messages/', api_v1.channel_messages, name='api_v1_channel_messages'),
+    path('api/v1/messages/<int:message_id>/', api_v1.message_detail, name='api_v1_message'),
+    path('api/v1/dms/', api_v1.dms, name='api_v1_dms'),
+    path('api/v1/dms/<int:channel_id>/', api_v1.dm_detail, name='api_v1_dm'),
+    path('api/v1/dms/<int:channel_id>/members/', api_v1.dm_members, name='api_v1_dm_members'),
+    path('api/v1/dms/<int:channel_id>/messages/', api_v1.dm_messages, name='api_v1_dm_messages'),
+    path('api/v1/search/', api_v1.search, name='api_v1_search'),
+    path('tokens/', token_views.api_tokens, name='api_tokens'),
+    path('tokens/<int:token_id>/revoke/', token_views.api_token_revoke, name='api_token_revoke'),
     # PWA: public so browsers/OS installers can fetch them without a session.
     path('manifest.webmanifest', pwa.manifest, name='pwa_manifest'),
     path('sw.js', pwa.service_worker, name='pwa_service_worker'),

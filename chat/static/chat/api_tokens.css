@@ -1,0 +1,9 @@
+.api-tokens-page { max-width: 960px; margin: 0 auto; }
+.api-tokens-page label { display: block; margin: 8px 0; }
+.api-tokens-page form { margin: 8px 0; }
+.api-token-new { border: 1px solid var(--primary-color, #888); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.api-token-new input { max-width: 100%; font-family: monospace; }
+.api-token-error { color: #d33; font-weight: bold; }
+.api-token-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.api-token-table th, .api-token-table td { border-bottom: 1px solid rgba(128,128,128,.35); padding: 6px; text-align: left; }
+.api-token-table form { margin: 0; }

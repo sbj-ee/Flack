@@ -1,0 +1,37 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flack API docs</title>
+  <link rel="stylesheet" href="{% static 'chat/api_docs/docs.css' %}">
+  <script src="{% static 'chat/api_docs/docs.js' %}" defer><\/script>
+</head>
+<body>
+  <header>
+    <h1>Flack API</h1>
+    <p id="meta" class="muted">Loading OpenAPI spec…</p>
+    <p><a href="/">Back to Flack</a> · <a href="/tokens/">API tokens</a> ·
+       <a href="/api/openapi.json">openapi.json</a></p>
+  </header>
+  <main>
+    <section class="card" id="auth">
+      <h2>Authentication</h2>
+      <p class="muted">Used only by "Try it" on this page. A pasted token stays in this
+        browser tab and is never stored. With no token, requests use your browser session;
+        writes then send the session's CSRF token automatically.</p>
+      <label>Bearer token
+        <input type="password" id="bearer" autocomplete="off" placeholder="flk_…" size="48">
+      </label>
+      <button type="button" id="clear-bearer">Clear</button>
+      <dl id="schemes"></dl>
+    </section>
+    <div id="endpoints"></div>
+    <section class="card">
+      <h2>Schemas</h2>
+      <div id="schemas"></div>
+    </section>
+  </main>
+</body>
+</html>

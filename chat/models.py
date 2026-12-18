@@ -400,3 +400,31 @@ class OutgoingWebhook(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class APIToken(models.Model):
+    """Per-user API token for /api/v1. Only the SHA-256 hash of the token is
+    stored; the raw token (flk_...) is shown once at creation and never logged."""
+
+    SCOPE_FULL = 'full'
+    SCOPE_READ = 'read'
+    SCOPE_CHOICES = [(SCOPE_FULL, 'Full access'), (SCOPE_READ, 'Read-only')]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='api_tokens')
+    name = models.CharField(max_length=80, blank=True, default='')
+    token_hash = models.CharField(max_length=64, unique=True)
+    token_prefix = models.CharField(max_length=12)
+    scope = models.CharField(max_length=8, choices=SCOPE_CHOICES, default=SCOPE_FULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f"{self.token_prefix}… ({self.user.username})"
+
+    @property
+    def is_active(self):
+        return self.revoked_at is None

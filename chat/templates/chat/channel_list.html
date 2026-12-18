@@ -46,6 +46,7 @@
     <div style="text-align: right; display: flex; flex-direction: column; gap: 5px;">
         <div style="font-size: 0.8em;">
             <a href="{% url 'bookmarks' %}" style="margin-right: 10px; color: var(--text-soft);">🔖 Bookmarks</a>
+            <a href="{% url 'api_tokens' %}" style="margin-right: 10px; color: var(--text-soft);">API tokens</a>
             {% if user.is_superuser %}
             <a href="{% url 'custom_admin' %}" style="margin-right: 10px; color: var(--pinned-color);">Admin</a>
             {% endif %}
