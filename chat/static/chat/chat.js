@@ -614,26 +614,26 @@ function createMessageElement(data) {
 
     // Pinning is channel-wide and restricted to moderators (staff/superuser).
     const pinButton = window.isMod
-        ? `<button onclick="togglePin(${data.id})" id="pin-btn-${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Pin Message">📌</button>`
+        ? `<button data-action="pin" data-message-id="${data.id}" id="pin-btn-${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Pin Message">📌</button>`
         : '';
     let buttons = `
-        <button onclick="toggleReactionPicker(event, ${data.id})" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Add Reaction">☺+</button>
-        <button onclick="openThread(event, ${data.id})" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Reply in Thread">
+        <button data-action="reaction-picker" data-message-id="${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Add Reaction">☺+</button>
+        <button data-action="open-thread" data-message-id="${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Reply in Thread">
             💬 <span id="thread-count-${data.id}" style="font-size: 0.8em; margin-left: 2px;"></span>
         </button>
         ${pinButton}
-        <button onclick="toggleBookmark(${data.id})" id="bookmark-btn-${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Bookmark">🔖</button>
-        <button onclick="copyMessageLink(${data.id})" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Copy link to message">🔗</button>
+        <button data-action="bookmark" data-message-id="${data.id}" id="bookmark-btn-${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Bookmark">🔖</button>
+        <button data-action="copy-link" data-message-id="${data.id}" style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Copy link to message">🔗</button>
     `;
 
     if (data.user === window.currentUser) {
         buttons += `
-            <button onclick="editMessage(${data.id})" style="background:none; border:none; color:var(--primary-color); cursor:pointer;" title="Edit Message">✎</button>
+            <button data-action="edit" data-message-id="${data.id}" style="background:none; border:none; color:var(--primary-color); cursor:pointer;" title="Edit Message">✎</button>
         `;
     }
     if (data.user === window.currentUser || window.isSuperuser) {
         buttons += `
-            <button onclick="deleteMessage(${data.id})" style="background:none; border:none; color:var(--error-color); cursor:pointer;" title="Delete Message">✖</button>
+            <button data-action="delete" data-message-id="${data.id}" style="background:none; border:none; color:var(--error-color); cursor:pointer;" title="Delete Message">✖</button>
         `;
     }
 
@@ -1368,8 +1368,8 @@ if (window.chatJsLoaded) {
         const isAuthor = data.user === window.currentUser;
         const actionsHtml = isAuthor ? `
         <div style="margin-left:5px; opacity:0.5; font-size:0.8em;" class="thread-actions">
-            <button onclick="editThreadMessage(${data.id})" style="background:none; border:none; color:var(--primary-color); cursor:pointer;" title="Edit Reply">✎</button>
-            <button onclick="deleteThreadMessage(${data.id})" style="background:none; border:none; color:var(--error-color); cursor:pointer;" title="Delete Reply">✖</button>
+            <button data-action="edit-reply" data-message-id="${data.id}" style="background:none; border:none; color:var(--primary-color); cursor:pointer;" title="Edit Reply">✎</button>
+            <button data-action="delete-reply" data-message-id="${data.id}" style="background:none; border:none; color:var(--error-color); cursor:pointer;" title="Delete Reply">✖</button>
         </div>
     ` : '';
 

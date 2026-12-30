@@ -40,6 +40,8 @@ All notable changes to this project are documented here. The version lives in th
   greater than 0.
 - Thread replies sent over HTTP or WebSocket are attached to the top-level
   parent message, matching /api/v1.
+- Inline scripts and on* handlers moved to external JavaScript, and
+  script-src no longer allows unsafe-inline.
 
 ## 0.7.1
 

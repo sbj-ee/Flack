@@ -214,7 +214,7 @@ curl -X POST https://flack.example.com/api/v1/channels/1/messages/ \
 - **Registration closed by default**: the `registration_enabled` toggle in `app_settings.json` defaults to `false` (see [`app_settings.example.json`](app_settings.example.json)). There is no environment variable for it.
 - **CSRF-protected logout**: logout is a POST form with a CSRF token (`LogoutView` only accepts POST).
 - **Vendored front-end libraries**: marked, DOMPurify, highlight.js, and emoji-picker-element (including its emoji data) are served from the app itself ([`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)). There are no CDN script dependencies, so the app works offline or on a tailnet without internet access.
-- **Content-Security-Policy**: every response carries a CSP header that allows scripts only from the app itself (`script-src 'self' 'unsafe-inline'`), plus `nosniff`. Override or disable it with `DJANGO_CSP`.
+- **Content-Security-Policy**: every response carries a CSP header that allows scripts only from the app itself (`script-src 'self'`), plus `nosniff`. Override or disable it with `DJANGO_CSP`.
 - **Profile privacy**: hover profile cards return only avatar, role, online status, status message, and member-since. Gender and birth date are never exposed to other users.
 - **Trusted client IP**: the sign-up throttle, login lockout, and geofence read the client IP through `GEOFENCE_TRUSTED_PROXY_COUNT`. With the default `0`, a spoofed `X-Forwarded-For` header is ignored.
 - **Proxy and CSRF settings**: `CSRF_TRUSTED_ORIGINS` lists the HTTPS origins allowed to submit forms. `DJANGO_BEHIND_TLS_PROXY=True` trusts `X-Forwarded-Proto: https` from the TLS proxy. Only enable it when the app port is reachable only through that proxy.

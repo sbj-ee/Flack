@@ -13,24 +13,17 @@
 <script type="module" src="{% static 'chat/vendor/emoji-picker-element-1.30.2/index.js' %}"></script>
 <script src="{% static 'chat/vendor/marked-18.4.2/marked.umd.js' %}"></script>
 <script src="{% static 'chat/vendor/dompurify-3.5.1/purify.min.js' %}"></script>
-<script>
-    window.channelId = {{ channel.id }};
-    window.currentUser = "{{ request.user.username }}";
-    window.currentUserId = {{ request.user.id }};
-    window.isSuperuser = {% if request.user.is_superuser %}true{% else %}false{% endif %};
-    window.isMod = {% if request.user.is_staff or request.user.is_superuser %}true{% else %}false{% endif %};
-    window.userTimezone = "{{ user_timezone }}";
-</script>
+<div id="flack-chat-config" hidden
+     data-channel-id="{{ channel.id }}"
+     data-current-user="{{ request.user.username }}"
+     data-current-user-id="{{ request.user.id }}"
+     data-is-superuser="{% if request.user.is_superuser %}true{% else %}false{% endif %}"
+     data-is-mod="{% if request.user.is_staff or request.user.is_superuser %}true{% else %}false{% endif %}"
+     data-user-timezone="{{ user_timezone }}"></div>
 <script src="{% static 'chat/reconnect.js' %}?v=1"></script>
 <script src="{% static 'chat/scroll.js' %}?v=1"></script>
 <script src="{% static 'chat/chat.js' %}?v=35"></script>
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        if (window.connectWebSocket && window.channelId) {
-            window.connectWebSocket(window.channelId);
-        }
-    });
-</script>
+
 {% endblock %}
 
 {% block content %}
@@ -54,7 +47,7 @@
         </div>
         {% if channel.is_private and not channel.group %}
         <form method="post" action="{% url 'delete_channel' channel.id %}" style="margin: 0;"
-              onsubmit="return confirm('Delete this conversation? This cannot be undone.');">
+              data-confirm="Delete this conversation? This cannot be undone.">
             {% csrf_token %}
             <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; font-size: 1.2em; padding: 5px;" title="Delete conversation">✕</button>
         </form>
@@ -63,7 +56,7 @@
         {% endif %}
     </div>
     <div style="display:flex; gap:8px; align-items:center;">
-        <button type="button" id="mute-btn" class="btn-outline" onclick="toggleMute()"
+        <button type="button" id="mute-btn" class="btn-outline" data-action="toggle-mute"
             title="{% if is_muted %}Unmute this channel{% else %}Mute notifications for this channel{% endif %}">
             {% if is_muted %}🔕 Muted{% else %}🔔 Mute{% endif %}
         </button>
@@ -103,12 +96,12 @@
         style="height: 20px; font-size: 0.8rem; color: var(--text-soft); margin-left: 5px; font-style: italic;"></div>
     <!-- Formatting toolbar -->
     <div id="format-toolbar" style="display:flex; gap:4px; margin-bottom:6px;">
-        <button type="button" class="fmt-btn" onclick="applyFormat('**','**')" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
-        <button type="button" class="fmt-btn" onclick="applyFormat('*','*')" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
-        <button type="button" class="fmt-btn" onclick="applyFormat('~~','~~')" title="Strikethrough"><s>S</s></button>
-        <button type="button" class="fmt-btn" onclick="applyFormat('`','`')" title="Inline code"
+        <button type="button" class="fmt-btn" data-action="format" data-prefix="**" data-suffix="**" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
+        <button type="button" class="fmt-btn" data-action="format" data-prefix="*" data-suffix="*" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
+        <button type="button" class="fmt-btn" data-action="format" data-prefix="~~" data-suffix="~~" title="Strikethrough"><s>S</s></button>
+        <button type="button" class="fmt-btn" data-action="format" data-prefix="`" data-suffix="`" title="Inline code"
             style="font-family: monospace;">&lt;/&gt;</button>
-        <button type="button" class="fmt-btn" onclick="applyFormat('[','](url)')" title="Link">🔗</button>
+        <button type="button" class="fmt-btn" data-action="format" data-prefix="[" data-suffix="](url)" title="Link">🔗</button>
     </div>
     <!-- Main Chat Input -->
     {{ mention_users|json_script:"mention-users-data" }}
@@ -122,7 +115,7 @@
         <!-- Markdown Help -->
         <div style="position: relative;">
             <button type="button"
-                onclick="document.getElementById('markdown-help-popover').style.display = document.getElementById('markdown-help-popover').style.display === 'none' ? 'block' : 'none'"
+                data-action="markdown-help"
                 style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-muted); padding: 0 5px;"
                 title="Markdown Help">
                 <span
@@ -176,7 +169,7 @@
 <div id="thread-sidebar">
     <div class="thread-header">
         <h3 style="margin:0; font-size: 1.1rem;">Thread</h3>
-        <button onclick="closeThread()"
+        <button data-action="close-thread"
             style="background:none; border:none; color:var(--text-soft); font-size:1.5rem; cursor:pointer;">&times;</button>
     </div>
     <div class="thread-body" id="thread-messages">
@@ -184,12 +177,12 @@
     </div>
     <div class="thread-footer">
         <div id="thread-format-toolbar" style="display:flex; gap:4px; margin-bottom:6px;">
-            <button type="button" class="fmt-btn" onclick="applyFormat('**','**','thread-input')" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
-            <button type="button" class="fmt-btn" onclick="applyFormat('*','*','thread-input')" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
-            <button type="button" class="fmt-btn" onclick="applyFormat('~~','~~','thread-input')" title="Strikethrough"><s>S</s></button>
-            <button type="button" class="fmt-btn" onclick="applyFormat('`','`','thread-input')" title="Inline code"
+            <button type="button" class="fmt-btn" data-action="format" data-prefix="**" data-suffix="**" data-input="thread-input" title="Bold (Ctrl/Cmd+B)"><b>B</b></button>
+            <button type="button" class="fmt-btn" data-action="format" data-prefix="*" data-suffix="*" data-input="thread-input" title="Italic (Ctrl/Cmd+I)"><i>I</i></button>
+            <button type="button" class="fmt-btn" data-action="format" data-prefix="~~" data-suffix="~~" data-input="thread-input" title="Strikethrough"><s>S</s></button>
+            <button type="button" class="fmt-btn" data-action="format" data-prefix="`" data-suffix="`" data-input="thread-input" title="Inline code"
                 style="font-family: monospace;">&lt;/&gt;</button>
-            <button type="button" class="fmt-btn" onclick="applyFormat('[','](url)','thread-input')" title="Link">🔗</button>
+            <button type="button" class="fmt-btn" data-action="format" data-prefix="[" data-suffix="](url)" data-input="thread-input" title="Link">🔗</button>
         </div>
         <div style="display: flex; gap: 10px; position: relative;">
             <input id="thread-input" type="text" placeholder="Reply..." maxlength="{{ max_message_length }}"
@@ -207,7 +200,7 @@
                 <emoji-picker class="dark" data-source="{% static 'chat/vendor/emoji-picker-element-data-1.9.0/en/emojibase/data.json' %}"></emoji-picker>
             </div>
 
-            <button onclick="sendReply()"
+            <button data-action="send-reply"
                 style="padding: 0 15px; background: var(--primary-color); border: none; border-radius: 4px; color: white; cursor: pointer; font-weight: bold;">Send</button>
         </div>
     </div>

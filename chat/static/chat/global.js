@@ -664,7 +664,7 @@ function handleChannelCreated(data) {
     li.innerHTML = `
         <a href="/chat/${dmChannelId}/" style="display: flex; align-items: center; gap: 8px; flex: 1;">
         </a>
-        <form method="post" action="/chat/${dmChannelId}/delete/" style="margin: 0;" onsubmit="return confirm('Delete this conversation?');">
+        <form method="post" action="/chat/${dmChannelId}/delete/" style="margin: 0;" data-confirm="Delete this conversation?">
             <input type="hidden" name="csrfmiddlewaretoken" value="${document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''}">
             <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; padding: 5px;" title="Delete conversation">✕</button>
         </form>

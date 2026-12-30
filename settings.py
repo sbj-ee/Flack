@@ -162,13 +162,12 @@ CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS')
 
 # Content-Security-Policy, sent by chat.middleware.SecurityHeadersMiddleware.
 # All scripts are served from 'self' (third-party libraries are vendored under
-# chat/static/chat/vendor/). 'unsafe-inline' is still required for scripts and
-# styles because the templates use inline script blocks, on* handlers, and
-# style attributes. img-src allows https: for link-preview thumbnails.
+# chat/static/chat/vendor/). Scripts are external files only, so script-src does not allow 'unsafe-inline'.
+# 'unsafe-inline' is still allowed for styles because templates use style attributes. img-src allows https: for link-preview thumbnails.
 # Override the whole policy with DJANGO_CSP; set it to an empty string to disable.
 CONTENT_SECURITY_POLICY = os.environ.get('DJANGO_CSP', "; ".join([
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",

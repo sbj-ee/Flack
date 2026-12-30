@@ -85,30 +85,30 @@
             </div>
         </div>
         <div class="message-actions" style="margin-left: 10px; opacity: 0.5;">
-            <button onclick="toggleReactionPicker(event, {{ message.id }})"
+            <button data-action="reaction-picker" data-message-id="{{ message.id }}"
                 style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Add Reaction">☺+</button>
-            <button onclick="openThread(event, {{ message.id }})"
+            <button data-action="open-thread" data-message-id="{{ message.id }}"
                 style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Reply in Thread">
                 💬 <span id="thread-count-{{ message.id }}" style="font-size: 0.8em; margin-left: 2px;">
                     {% if message.reply_count > 0 %}{{ message.reply_count }}{% endif %}
                 </span>
             </button>
-            <button onclick="copyMessageLink({{ message.id }})"
+            <button data-action="copy-link" data-message-id="{{ message.id }}"
                 style="background:none; border:none; color:var(--text-soft); cursor:pointer;" title="Copy link to message">🔗</button>
-            <button onclick="toggleBookmark({{ message.id }})" id="bookmark-btn-{{ message.id }}"
+            <button data-action="bookmark" data-message-id="{{ message.id }}" id="bookmark-btn-{{ message.id }}"
                 style="background:none; border:none; color:{% if message.id in bookmarked_ids %}var(--primary-color){% else %}var(--text-soft){% endif %}; cursor:pointer;"
                 title="{% if message.id in bookmarked_ids %}Remove Bookmark{% else %}Bookmark{% endif %}">🔖</button>
             {% if request.user.is_staff or request.user.is_superuser %}
-            <button onclick="togglePin({{ message.id }})" id="pin-btn-{{ message.id }}"
+            <button data-action="pin" data-message-id="{{ message.id }}" id="pin-btn-{{ message.id }}"
                 style="background:none; border:none; color:{% if message.is_pinned %}var(--pinned-color){% else %}var(--text-soft){% endif %}; cursor:pointer;"
                 title="{% if message.is_pinned %}Unpin Message{% else %}Pin Message{% endif %}">📌</button>
             {% endif %}
             {% if request.user == message.user %}
-            <button onclick="editMessage({{ message.id }})" class="text-primary"
+            <button data-action="edit" data-message-id="{{ message.id }}" class="text-primary"
                 style="background:none; border:none; cursor:pointer;" title="Edit Message">✎</button>
             {% endif %}
             {% if request.user == message.user or request.user.is_superuser %}
-            <button onclick="deleteMessage({{ message.id }})" class="text-error"
+            <button data-action="delete" data-message-id="{{ message.id }}" class="text-error"
                 style="background:none; border:none; cursor:pointer;" title="Delete Message">✖</button>
             {% endif %}
         </div>
