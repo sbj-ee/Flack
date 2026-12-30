@@ -99,7 +99,7 @@ class ChatRoomMarkupTests(PolishFixture):
 
     def test_external_js_hooks_and_no_new_inline_handlers(self):
         html = self.room()
-        self.assertIn('chat/chat.js?v=35', html)
+        self.assertIn('chat/chat.js?v=36', html)
         self.assertIn('chat/style.css?v=28', html)
         js = _read('chat', 'static', 'chat', 'chat.js')
         for hook in ('window.stageAttachment', "getElementById('drop-overlay')",
@@ -114,9 +114,9 @@ class ChatRoomMarkupTests(PolishFixture):
 
     def test_version_is_0_4_0(self):
         with open(os.path.join(REPO, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.7.1')
+            self.assertEqual(fh.read().strip(), '0.8.0')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.1')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.8.0')
 
 
 class UploadValidationTests(PolishFixture):
@@ -153,17 +153,17 @@ class UploadValidationTests(PolishFixture):
 class EditButtonVisibilityTests(PolishFixture):
     def test_only_author_sees_edit_button(self):
         author_html = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertIn('onclick="editMessage(%d)"' % self.msg.id, author_html)
+        self.assertIn('data-action="edit" data-message-id="%d"' % self.msg.id, author_html)
         for other in (self.bob, self.admin):
             html = _client(other).get(reverse('chat_room', args=[self.general.id])).content.decode()
-            self.assertNotIn('onclick="editMessage(%d)"' % self.msg.id, html, other.username)
+            self.assertNotIn('data-action="edit" data-message-id="%d"' % self.msg.id, html, other.username)
 
     def test_author_and_admin_see_delete_button(self):
         for user in (self.alice, self.admin):
             html = _client(user).get(reverse('chat_room', args=[self.general.id])).content.decode()
-            self.assertIn('onclick="deleteMessage(%d)"' % self.msg.id, html)
+            self.assertIn('data-action="delete" data-message-id="%d"' % self.msg.id, html)
         html = _client(self.bob).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertNotIn('onclick="deleteMessage(%d)"' % self.msg.id, html)
+        self.assertNotIn('data-action="delete" data-message-id="%d"' % self.msg.id, html)
 
 
 async def _connect(user, channel):

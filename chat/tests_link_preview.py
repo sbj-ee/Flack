@@ -1,3 +1,5 @@
+import socket
+
 from django.test import TestCase
 from unittest.mock import patch, MagicMock
 from channels.testing import WebsocketCommunicator
@@ -11,17 +13,31 @@ from .utils import extract_urls, fetch_opengraph_data
 
 
 def _ok_response(content_bytes):
-    """Build a mock requests response that the (SSRF-hardened) fetcher accepts:
-    a non-redirect, streamed body."""
+    """Build a mock HTTP response that the (SSRF-hardened) fetcher accepts."""
     resp = MagicMock()
-    resp.is_redirect = False
-    resp.is_permanent_redirect = False
-    resp.raise_for_status.return_value = None
-    resp.iter_content.return_value = [content_bytes]
+    resp.status = 200
+    resp.getheader.return_value = None
+    chunks = [content_bytes]
+
+    def read(n=-1):
+        return chunks.pop(0) if chunks else b''
+    resp.read.side_effect = read
     return resp
 
 
 class LinkPreviewUtilsTests(TestCase):
+    def setUp(self):
+        real = socket.getaddrinfo
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            if host == '127.0.0.1':
+                return real(host, port, *args, **kwargs)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
+
+        patcher = patch('chat.outbound.socket.getaddrinfo', side_effect=fake_getaddrinfo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_extract_urls(self):
         text = "Check this out https://example.com and http://google.com"
         urls = extract_urls(text)
@@ -29,12 +45,10 @@ class LinkPreviewUtilsTests(TestCase):
         self.assertIn("https://example.com", urls)
         self.assertIn("http://google.com", urls)
 
-    # _is_safe_preview_url is patched so the unit tests don't make a real DNS
-    # call; the SSRF gate itself is exercised separately.
-    @patch('chat.utils._is_safe_preview_url', return_value=True)
-    @patch('requests.get')
-    def test_fetch_opengraph_data_success(self, mock_get, _mock_safe):
-        mock_get.return_value = _ok_response(
+    @patch('chat.outbound._PinnedHTTPConnection')
+    @patch('chat.outbound._PinnedHTTPSConnection')
+    def test_fetch_opengraph_data_success(self, mock_https, mock_http):
+        mock_https.return_value.getresponse.return_value = _ok_response(
             b'<html><head><meta property="og:title" content="Example Domain">'
             b'<meta property="og:description" content="This domain is for use in illustrative examples.">'
             b'<meta property="og:image" content="https://example.com/image.png">'
@@ -46,11 +60,12 @@ class LinkPreviewUtilsTests(TestCase):
         self.assertEqual(data['title'], "Example Domain")
         self.assertEqual(data['description'], "This domain is for use in illustrative examples.")
         self.assertEqual(data['image_url'], "https://example.com/image.png")
+        mock_http.assert_not_called()
 
-    @patch('chat.utils._is_safe_preview_url', return_value=True)
-    @patch('requests.get')
-    def test_fetch_opengraph_data_no_meta(self, mock_get, _mock_safe):
-        mock_get.return_value = _ok_response(b"<html><title>Just Title</title></html>")
+    @patch('chat.outbound._PinnedHTTPSConnection')
+    def test_fetch_opengraph_data_no_meta(self, mock_https):
+        mock_https.return_value.getresponse.return_value = _ok_response(
+            b"<html><title>Just Title</title></html>")
 
         data = fetch_opengraph_data("https://example.com")
 
@@ -59,9 +74,9 @@ class LinkPreviewUtilsTests(TestCase):
 
     def test_fetch_opengraph_data_rejects_private_host(self):
         # SSRF gate: an internal URL must never be fetched.
-        with patch('requests.get') as mock_get:
+        with patch('chat.outbound._PinnedHTTPConnection') as mock_conn:
             self.assertIsNone(fetch_opengraph_data("http://127.0.0.1/admin"))
-            mock_get.assert_not_called()
+            mock_conn.assert_not_called()
 
 
 class LinkPreviewBroadcastTests(PresenceTestCase):
@@ -70,7 +85,7 @@ class LinkPreviewBroadcastTests(PresenceTestCase):
 
     async def test_link_preview_broadcast(self):
         user = await database_sync_to_async(User.objects.create_user)(
-            username='lp', password='pw'
+            username='lp', password='pw'  # pragma: allowlist secret
         )
         channel = await database_sync_to_async(Channel.objects.create)(name='general')
 

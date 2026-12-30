@@ -34,7 +34,7 @@
     {% if user.is_superuser %}
     <div style="margin-top: 20px; border-top: 1px solid var(--border-subtle); padding-top: 20px;">
         <button type="button"
-            onclick="if(confirm('Are you sure you want to delete this channel?')) { document.getElementById('delete-channel-form').submit(); }"
+            data-action="confirm-delete-channel"
             style="background: var(--danger-color); width: 100%;">Delete Channel (Admin)</button>
     </div>
     {% endif %}

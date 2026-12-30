@@ -1,3 +1,6 @@
+from pathlib import Path
+
+from django.conf import settings
 from django.test import TestCase, Client
 from django.contrib.auth.models import User
 
@@ -19,7 +22,9 @@ class DmModalSearchTests(TestCase):
         # Search box and helper plumbing are present.
         self.assertIn('id="dm-search"', html)
         self.assertIn('id="dm-no-results"', html)
-        self.assertIn('function filterDmUsers', html)
+        self.assertIn('/static/chat/channel_list.js?v=1', html)
+        script = Path(settings.BASE_DIR, 'chat', 'static', 'chat', 'channel_list.js').read_text()
+        self.assertIn('function filterDmUsers', script)
         # Each candidate user row carries a lowercase username for filtering.
         self.assertIn('class="dm-user-row"', html)
         self.assertIn('data-username="alice"', html)

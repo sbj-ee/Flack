@@ -290,14 +290,14 @@ class ChannelMessageNotificationTests(NotificationFixture):
 class NotificationVersionTests(NotificationFixture):
     def test_version_is_0_4_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.7.1')
+            self.assertEqual(fh.read().strip(), '0.8.0')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.1')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.8.0')
 
     def test_cache_busters(self):
         html = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertIn('chat/chat.js?v=35', html)
-        self.assertIn('chat/global.js?v=15', html)
+        self.assertIn('chat/chat.js?v=36', html)
+        self.assertIn('chat/global.js?v=16', html)
         self.assertIn('chat/style.css?v=28', html)
 
     def test_client_uses_shared_handler(self):

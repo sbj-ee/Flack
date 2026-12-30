@@ -162,13 +162,12 @@ CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS')
 
 # Content-Security-Policy, sent by chat.middleware.SecurityHeadersMiddleware.
 # All scripts are served from 'self' (third-party libraries are vendored under
-# chat/static/chat/vendor/). 'unsafe-inline' is still required for scripts and
-# styles because the templates use inline script blocks, on* handlers, and
-# style attributes. img-src allows https: for link-preview thumbnails.
+# chat/static/chat/vendor/). Scripts are external files only, so script-src does not allow 'unsafe-inline'.
+# 'unsafe-inline' is still allowed for styles because templates use style attributes. img-src allows https: for link-preview thumbnails.
 # Override the whole policy with DJANGO_CSP; set it to an empty string to disable.
 CONTENT_SECURITY_POLICY = os.environ.get('DJANGO_CSP', "; ".join([
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
@@ -281,3 +280,7 @@ FLACK_VAPID_SUBJECT = os.environ.get('FLACK_VAPID_SUBJECT', '').strip() or 'mail
 # WebSocket delivery. FLACK_PUSH_SYNC sends inline (used by tests).
 FLACK_PUSH_MAX_WORKERS = int(os.environ.get('FLACK_PUSH_MAX_WORKERS', '4'))
 FLACK_PUSH_SYNC = _env_bool('FLACK_PUSH_SYNC', False)
+
+# Outgoing webhooks: allow targets on private or loopback addresses (for a
+# receiver on the same LAN). Link-local addresses stay blocked. Off by default.
+FLACK_WEBHOOK_ALLOW_PRIVATE = _env_bool('FLACK_WEBHOOK_ALLOW_PRIVATE', False)

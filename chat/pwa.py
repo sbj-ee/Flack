@@ -124,7 +124,43 @@ def validate_endpoint(endpoint):
     if host == 'localhost' or host.endswith(('.localhost', '.local', '.internal', '.lan')) \
             or '.' not in host:
         return 'endpoint must be a public push service'
+    try:
+        port = parsed.port
+    except ValueError:
+        return 'endpoint is not a valid URL'
+    if port not in (None, 443):
+        return 'endpoint must use port 443'
+    if not is_known_push_host(host):
+        return 'endpoint must be a known browser push service'
+    # Resolve the name and require every address to be public, so a
+    # push-service-looking name that points at an internal address is refused.
+    import socket
+    from .utils import _is_public_ip
+    try:
+        infos = socket.getaddrinfo(host.rstrip('.'), 443, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError):
+        return 'endpoint host could not be resolved'
+    addrs = {info[4][0] for info in infos}
+    if not addrs or not all(_is_public_ip(addr) for addr in addrs):
+        return 'endpoint must be a public push service'
     return None
+
+
+# Browser push services. A host matches when it equals a suffix or is a
+# subdomain of one.
+PUSH_SERVICE_HOST_SUFFIXES = (
+    'fcm.googleapis.com',            # Chrome / Chromium (FCM)
+    'android.googleapis.com',        # older Chrome (GCM)
+    'push.services.mozilla.com',     # Firefox autopush
+    'push.apple.com',                # Safari (web.push.apple.com)
+    'notify.windows.com',            # Edge / Windows (WNS)
+)
+
+
+def is_known_push_host(host):
+    host = (host or '').rstrip('.').lower()
+    return any(host == suffix or host.endswith('.' + suffix)
+               for suffix in PUSH_SERVICE_HOST_SUFFIXES)
 
 
 def validate_keys(p256dh, auth):

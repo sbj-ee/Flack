@@ -2,7 +2,7 @@
 
 Flack is a real-time chat application built with Django and Django Channels, featuring a modern dark-mode interface and instant messaging capabilities.
 
-**Current version: v0.7.1.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
+**Current version: v0.8.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
 
 ## ✨ Features
 
@@ -27,7 +27,7 @@ Flack is a real-time chat application built with Django and Django Channels, fea
 - **Mute & Do-Not-Disturb**: Mute notifications for a specific channel, or switch on Do-Not-Disturb to silence everything.
 - **Unread Divider**: A "New messages" line marks where you left off, and the view jumps there on open.
 - **Live Unread Badges**: The channel list shows an unread count badge on each channel and DM. Inside a room, the **Back to Channels** button shows how many unread messages are waiting in your other channels. Both update live over the WebSocket (`channel_activity` event) without a reload. Muted channels show no badge and are left out of the totals, and the server only sends activity for channels you can access.
-- **App Version**: Every page shows the app version (e.g. `v0.7.1`) at the top-right inside the card. `/health/` reports it as JSON.
+- **App Version**: Every page shows the app version (e.g. `v0.8.0`) at the top-right inside the card. `/health/` reports it as JSON.
 - **Multiple Channels**: Create and join different chat rooms.
 - **Group Access Control**: Restrict channels to specific user groups (managed by admins); only members of a group can access — or assign a new channel to — that group.
 - **Group Access Requests**: Users can request to join a group; admins are notified in real time and review pending requests in the dashboard, approving (one click adds the member) or denying — with the requester notified of the outcome.
@@ -214,7 +214,7 @@ curl -X POST https://flack.example.com/api/v1/channels/1/messages/ \
 - **Registration closed by default**: the `registration_enabled` toggle in `app_settings.json` defaults to `false` (see [`app_settings.example.json`](app_settings.example.json)). There is no environment variable for it.
 - **CSRF-protected logout**: logout is a POST form with a CSRF token (`LogoutView` only accepts POST).
 - **Vendored front-end libraries**: marked, DOMPurify, highlight.js, and emoji-picker-element (including its emoji data) are served from the app itself ([`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)). There are no CDN script dependencies, so the app works offline or on a tailnet without internet access.
-- **Content-Security-Policy**: every response carries a CSP header that allows scripts only from the app itself (`script-src 'self' 'unsafe-inline'`), plus `nosniff`. Override or disable it with `DJANGO_CSP`.
+- **Content-Security-Policy**: every response carries a CSP header that allows scripts only from the app itself (`script-src 'self'`), plus `nosniff`. Override or disable it with `DJANGO_CSP`.
 - **Profile privacy**: hover profile cards return only avatar, role, online status, status message, and member-since. Gender and birth date are never exposed to other users.
 - **Trusted client IP**: the sign-up throttle, login lockout, and geofence read the client IP through `GEOFENCE_TRUSTED_PROXY_COUNT`. With the default `0`, a spoofed `X-Forwarded-For` header is ignored.
 - **Proxy and CSRF settings**: `CSRF_TRUSTED_ORIGINS` lists the HTTPS origins allowed to submit forms. `DJANGO_BEHIND_TLS_PROXY=True` trusts `X-Forwarded-Proto: https` from the TLS proxy. Only enable it when the app port is reachable only through that proxy.
@@ -231,7 +231,7 @@ curl -X POST https://flack.example.com/api/v1/channels/1/messages/ \
 - **Geo**: `geoip2` (MaxMind GeoLite2) for IP location, `geonamescache` for place-name geocoding
 - **Frontend**: Vanilla JavaScript, CSS3, HTML5
 - **Frontend libraries** (vendored, see [`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)): marked 18.4.2 (Markdown), DOMPurify 3.5.1 (sanitization), highlight.js 11.9.0 (code highlighting), emoji-picker-element 1.30.2 with emoji-picker-element-data 1.9.0
-- **Version**: v0.7.1 ([`VERSION`](VERSION))
+- **Version**: v0.8.0 ([`VERSION`](VERSION))
 - **Backend libraries**: `requests` + `beautifulsoup4` (link-preview OpenGraph fetching)
 
 ## 📋 Prerequisites

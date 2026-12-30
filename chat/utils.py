@@ -60,49 +60,48 @@ def _is_safe_preview_url(url):
     return bool(addrs) and all(_is_public_ip(addr) for addr in addrs)
 
 
+def safe_http_url(url, base=None):
+    """Return ``url`` (resolved against ``base``) if it is an absolute
+    http(s) URL with a host, otherwise None. Used for link-preview images."""
+    if not isinstance(url, str):
+        return None
+    url = url.strip()
+    if not url:
+        return None
+    if base:
+        url = urljoin(base, url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in ('http', 'https') or not parsed.hostname:
+        return None
+    return url
+
+
 def fetch_opengraph_data(url):
     try:
+        from .outbound import request as outbound_request
+
         headers = {
             'User-Agent': 'Mozilla/5.0 (compatible; FlackBot/1.0; +http://example.com)'
         }
 
-        # Follow redirects manually so every hop (including the final target)
-        # is re-validated against the SSRF allow-list.
-        current_url = url
-        response = None
-        for _ in range(MAX_REDIRECTS + 1):
-            if not _is_safe_preview_url(current_url):
-                logger.warning("Refusing to fetch unsafe preview URL: %s", current_url)
-                return None
-            response = requests.get(
-                current_url,
-                headers=headers,
-                timeout=REQUEST_TIMEOUT,
-                allow_redirects=False,
-                stream=True,
+        # Every hop is validated (scheme, port 80/443, public addresses only)
+        # and connected to the validated IP, so DNS rebinding can't steer the
+        # fetch to an internal host. Redirects are followed manually.
+        try:
+            status, current_url, content = outbound_request(
+                'GET', url, allow_private=False, timeout=REQUEST_TIMEOUT,
+                headers=headers, max_bytes=MAX_PREVIEW_BYTES,
+                follow_redirects=True, max_redirects=MAX_REDIRECTS,
             )
-            if response.is_redirect or response.is_permanent_redirect:
-                location = response.headers.get('Location')
-                response.close()
-                if not location:
-                    return None
-                current_url = urljoin(current_url, location)
-                continue
-            break
-        else:
-            # Exhausted the redirect budget without a final response.
+        except ValueError as exc:  # outbound.UnsafeURL
+            logger.warning("Refusing to fetch unsafe preview URL %s: %s", url, exc)
             return None
-
-        response.raise_for_status()
-
-        # Read at most MAX_PREVIEW_BYTES so a huge response can't exhaust memory.
-        content = b''
-        for chunk in response.iter_content(8192):
-            content += chunk
-            if len(content) >= MAX_PREVIEW_BYTES:
-                content = content[:MAX_PREVIEW_BYTES]
-                break
-        response.close()
+        if status >= 400:
+            logger.warning("Preview URL %s returned HTTP %s", url, status)
+            return None
 
         soup = BeautifulSoup(content, 'html.parser')
         # print(f"DEBUG SOUP: {soup.prettify()}")
@@ -126,7 +125,7 @@ def fetch_opengraph_data(url):
             
         data['title'] = get_meta('og:title') or (soup.title.string if soup.title else None) or url
         data['description'] = get_meta('og:description') or get_meta('description')
-        data['image_url'] = get_meta('og:image')
+        data['image_url'] = safe_http_url(get_meta('og:image'), base=current_url)
         data['site_name'] = get_meta('og:site_name')
         
         # Basic validation: If no title, it's probably not worth previewing or just show URL

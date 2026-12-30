@@ -2,6 +2,47 @@
 
 All notable changes to this project are documented here. The version lives in the `VERSION` file.
 
+## 0.8.0
+
+### Security
+
+- Web Push subscriptions must use a known browser push service (FCM, Mozilla
+  autopush, Apple, or Windows WNS) over HTTPS on port 443, and the host must
+  resolve only to public addresses. Stored subscriptions are checked again
+  before delivery.
+- Outgoing webhook deliveries and link-preview fetches only use http(s) on
+  ports 80 and 443, require hosts that resolve only to public addresses, and
+  connect to the address that was checked. Webhook deliveries do not follow
+  redirects; link-preview redirects are followed manually and each hop is
+  checked again. Set FLACK_WEBHOOK_ALLOW_PRIVATE=True to allow webhook
+  targets on private or loopback addresses (link-local addresses stay blocked).
+- Link-preview image URLs are kept only when they are absolute http(s) URLs,
+  and previews show them with an img element instead of a CSS background.
+- Command responses, message authors, thread parents, attachments, and new
+  direct-message list entries are rendered with DOM APIs and textContent.
+- Markdown sanitizing keeps class only for language-* classes on pre and
+  code, and sets rel="noopener noreferrer" on links.
+- The Bearer-token CSRF exemption applies only to /api/v1/.
+- Starting a new direct message requires POST; a GET only opens an existing
+  direct message. Muting a channel requires POST.
+- Opening a channel checks access before updating the read position.
+- WebSocket messages that are not valid JSON objects, or that have missing or
+  invalid fields, are ignored.
+- Admin user actions validate usernames, block deleting, deactivating, or
+  removing the admin role from your own account, show a generic error instead
+  of internal exception text, and revoke the user's API tokens when an admin
+  resets their password.
+- Audit log entries are written for admin user create/delete, password reset,
+  group membership and bans, channel jail, invite create/revoke, and webhook
+  create/toggle/delete.
+- Geofence rules require finite latitude, longitude, and radius values, with
+  latitude between -90 and 90, longitude between -180 and 180, and radius
+  greater than 0.
+- Thread replies sent over HTTP or WebSocket are attached to the top-level
+  parent message, matching /api/v1.
+- Inline scripts and on* handlers moved to external JavaScript, and
+  script-src no longer allows unsafe-inline.
+
 ## 0.7.1
 
 ### Security

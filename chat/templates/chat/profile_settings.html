@@ -71,7 +71,7 @@
                         {% with presets="green blue pink orange purple" %}
                         {% for color in presets.split %}
                         <div class="avatar-option" data-value="alien_{{ color }}"
-                            onclick="selectPreset('alien_{{ color }}')"
+                            data-action="select-preset" data-preset="alien_{{ color }}"
                             style="cursor: pointer; border-radius: 12px; padding: 5px; border: 2px solid transparent; transition: all 0.2s;">
                             <img src="/static/chat/images/avatars/alien_{{ color }}.png" alt="Alien {{ color }}"
                                 style="width: 100%; border-radius: 8px; display: block;">
@@ -83,59 +83,12 @@
             </div>
 
             <div id="clear-selection" style="text-align: right; display: none;">
-                <button type="button" onclick="clearAvatarSelection()" class="btn-outline"
+                <button type="button" data-action="clear-avatar" class="btn-outline"
                     style="font-size: 0.8em;">Clear Selection</button>
             </div>
         </div>
 
-        <script>
-            function selectPreset(name) {
-                // Set hidden input
-                document.getElementsByName('avatar_preset')[0].value = name;
-
-                // Clear file input
-                document.getElementsByName('avatar')[0].value = '';
-
-                // Visual feedback
-                document.querySelectorAll('.avatar-option').forEach(el => {
-                    if (el.dataset.value === name) {
-                        el.style.borderColor = 'var(--primary-color)';
-                        el.style.backgroundColor = 'color-mix(in srgb, var(--primary-color) 12%, transparent)';
-                    } else {
-                        el.style.borderColor = 'transparent';
-                        el.style.backgroundColor = 'transparent';
-                    }
-                });
-            }
-
-            function clearAvatarSelection() {
-                document.getElementsByName('avatar_preset')[0].value = '';
-                document.getElementsByName('avatar')[0].value = '';
-                document.querySelectorAll('.avatar-option').forEach(el => {
-                    el.style.borderColor = 'transparent';
-                    el.style.backgroundColor = 'transparent';
-                });
-            }
-
-            // On load, highlight active preset if any
-            document.addEventListener('DOMContentLoaded', () => {
-                const currentPreset = document.getElementsByName('avatar_preset')[0].value;
-                if (currentPreset) {
-                    selectPreset(currentPreset);
-                }
-            });
-
-            // If file input changes, clear preset
-            document.getElementsByName('avatar')[0].addEventListener('change', function () {
-                if (this.value) {
-                    document.getElementsByName('avatar_preset')[0].value = '';
-                    document.querySelectorAll('.avatar-option').forEach(el => {
-                        el.style.borderColor = 'transparent';
-                        el.style.backgroundColor = 'transparent';
-                    });
-                }
-            });
-        </script>
+        
 
         <div style="margin-bottom: 20px;">
             <label style="display: block; margin-bottom: 10px;">Status</label>
@@ -212,19 +165,7 @@
             </label>
             <small style="color: var(--text-muted);">Saved on this device only.</small>
         </div>
-        <script>
-            // Sound preference lives in localStorage (per-device), managed by
-            // window.flackNotify in global.js.
-            (function () {
-                var box = document.getElementById('sound-toggle');
-                if (!box || !window.flackNotify) return;
-                box.checked = window.flackNotify.soundEnabled();
-                box.addEventListener('change', function () {
-                    window.flackNotify.setSound(box.checked);
-                    if (box.checked) window.flackNotify.play();  // preview
-                });
-            })();
-        </script>
+        
 
         <style>
             .theme-option {
@@ -258,49 +199,11 @@
             }
         </style>
 
-        <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                document.querySelectorAll('.theme-option').forEach(option => {
-                    option.addEventListener('click', () => {
-                        document.querySelectorAll('.theme-option').forEach(o => o.classList.remove('theme-selected'));
-                        option.classList.add('theme-selected');
-                        option.querySelector('input[type="radio"]').checked = true;
-                        // Live preview before saving.
-                        document.documentElement.setAttribute('data-theme', option.dataset.themeValue);
-                    });
-                });
-            });
-        </script>
+        
 
         <script type="module" src="{% static 'chat/vendor/emoji-picker-element-1.30.2/index.js' %}"></script>
 
-        <script>
-            document.addEventListener('DOMContentLoaded', () => {
-                const pickerBtn = document.getElementById('emoji-picker-btn');
-                const pickerContainer = document.getElementById('emoji-picker-container');
-                const emojiInput = document.getElementById('status-emoji-input');
-                const picker = document.querySelector('emoji-picker');
-
-                pickerBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    pickerContainer.style.display = pickerContainer.style.display === 'none' ? 'block' : 'none';
-                });
-
-                // Close picker when clicking outside
-                document.addEventListener('click', (e) => {
-                    if (!pickerContainer.contains(e.target) && e.target !== pickerBtn) {
-                        pickerContainer.style.display = 'none';
-                    }
-                });
-
-                picker.addEventListener('emoji-click', event => {
-                    const emoji = event.detail.unicode;
-                    pickerBtn.innerText = emoji;
-                    emojiInput.value = emoji;
-                    pickerContainer.style.display = 'none';
-                });
-            });
-        </script>
+        
 </div>
 
 <div style="margin-bottom: 20px;">
@@ -315,7 +218,7 @@
 <div style="margin-bottom: 20px;">
     <label style="display: block; margin-bottom: 10px;">Password</label>
     <button type="button" class="btn-secondary"
-        onclick="document.getElementById('password-modal').classList.add('active')">Change Password</button>
+        data-action="open-password-modal">Change Password</button>
 </div>
 
 <button type="submit" style="width: 100%; margin-top: 10px;">Save Changes</button>
@@ -341,10 +244,10 @@
 
 <!-- Change Password modal -->
 <div id="password-modal" class="modal-overlay {% if open_password_modal %}active{% endif %}"
-    onclick="if (event.target === this) this.classList.remove('active')">
+    data-action="close-password-overlay">
     <div class="modal-content" style="width: 420px;">
         <button type="button" class="modal-close"
-            onclick="document.getElementById('password-modal').classList.remove('active')">&times;</button>
+            data-action="close-password-modal">&times;</button>
         <h2 style="margin-top: 0;">Change Password</h2>
         <form method="post" autocomplete="off">
             {% csrf_token %}
@@ -379,5 +282,6 @@
     </div>
 </div>
 </div>
+<script src="{% static 'chat/profile_settings.js' %}?v=1"></script>
 <script src="{% static 'chat/password_rules.js' %}?v=1"></script>
 {% endblock %}
