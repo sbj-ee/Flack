@@ -39,7 +39,7 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
     def test_base_loads_reconnect_before_global(self):
         html = self.client.get('/').content.decode()
         self.assertIn('chat/reconnect.js?v=1', html)
-        self.assertIn('chat/global.js?v=15', html)
+        self.assertIn('chat/global.js?v=16', html)
         self.assertIn('chat/style.css?v=28', html)
         self.assertLess(html.index('chat/reconnect.js'), html.index('chat/global.js'))
 
@@ -53,8 +53,8 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
             html = self._room(ch)
             self.assertIn('chat/reconnect.js?v=1', html)
             self.assertIn('chat/scroll.js?v=1', html)
-            self.assertIn('chat/chat.js?v=35', html)
-            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=35'))
+            self.assertIn('chat/chat.js?v=36', html)
+            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=36'))
 
     def test_room_wraps_chat_log_for_jump_button(self):
         html = self._room(self.channel)
