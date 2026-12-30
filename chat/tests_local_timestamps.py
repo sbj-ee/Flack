@@ -124,7 +124,7 @@ class RenderedTimeElementTests(TestCase):
         UserStatus.objects.update_or_create(user=self.alice, defaults={'timezone': 'America/Denver'})
         html = _client(self.alice).get(reverse('channel_list')).content.decode()
         self.assertIn('data-user-timezone="America/Denver"', html)
-        self.assertIn('chat/global.js?v=14', html)
+        self.assertIn('chat/global.js?v=15', html)
         room = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
         self.assertIn('chat/chat.js?v=34', room)
 
