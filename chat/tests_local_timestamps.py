@@ -124,15 +124,15 @@ class RenderedTimeElementTests(TestCase):
         UserStatus.objects.update_or_create(user=self.alice, defaults={'timezone': 'America/Denver'})
         html = _client(self.alice).get(reverse('channel_list')).content.decode()
         self.assertIn('data-user-timezone="America/Denver"', html)
-        self.assertIn('chat/global.js?v=14', html)
+        self.assertIn('chat/global.js?v=15', html)
         room = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertIn('chat/chat.js?v=34', room)
+        self.assertIn('chat/chat.js?v=35', room)
 
     def test_version_is_0_4_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.7.0')
+            self.assertEqual(fh.read().strip(), '0.7.1')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.0')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.7.1')
 
 
 async def _connect(user, path):
@@ -224,6 +224,15 @@ class SlashCommandTimeTests(TestCase):
 
 
 NODE_HARNESS = r'''
+// Freeze the clock so these fixed December 17 timestamps remain "today".
+class FixedDate extends Date {
+  constructor(...args) {
+    if (args.length === 0) super('2026-12-17T20:00:00+00:00');
+    else super(...args);
+  }
+  static now() { return Date.parse('2026-12-17T20:00:00+00:00'); }
+}
+globalThis.Date = FixedDate;
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const start = src.indexOf('// Local-time rendering for <time');

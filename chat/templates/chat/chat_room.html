@@ -17,13 +17,13 @@
     window.channelId = {{ channel.id }};
     window.currentUser = "{{ request.user.username }}";
     window.currentUserId = {{ request.user.id }};
-    window.isSuperuser = "{{ request.user.is_superuser|yesno:'true,false' }}";
+    window.isSuperuser = {% if request.user.is_superuser %}true{% else %}false{% endif %};
     window.isMod = {% if request.user.is_staff or request.user.is_superuser %}true{% else %}false{% endif %};
     window.userTimezone = "{{ user_timezone }}";
 </script>
 <script src="{% static 'chat/reconnect.js' %}?v=1"></script>
 <script src="{% static 'chat/scroll.js' %}?v=1"></script>
-<script src="{% static 'chat/chat.js' %}?v=34"></script>
+<script src="{% static 'chat/chat.js' %}?v=35"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         if (window.connectWebSocket && window.channelId) {

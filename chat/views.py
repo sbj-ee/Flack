@@ -715,6 +715,9 @@ def delete_channel(request, channel_id):
     if request.method == 'POST':
         name = channel.name
         member_ids = list(channel.members.values_list('id', flat=True))
+        if channel.group_id is not None:
+            member_ids += list(channel.group.user_set.values_list('id', flat=True))
+        member_ids = list(dict.fromkeys(member_ids))
 
         # Notify all members before deleting
         channel_layer = get_channel_layer()
@@ -1352,7 +1355,7 @@ def user_info(request, user_id):
     if status:
         if status.avatar:
             avatar_url = status.avatar.url
-        elif status.avatar_preset:
+        elif status.avatar_preset and status.avatar_preset in dict(UserStatus.AVATAR_PRESET_CHOICES):
             avatar_url = f"/static/chat/images/avatars/{status.avatar_preset}.png"
 
     if user.is_superuser:

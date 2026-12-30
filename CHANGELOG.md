@@ -2,6 +2,25 @@
 
 All notable changes to this project are documented here. The version lives in the `VERSION` file.
 
+## 0.7.1
+
+### Security
+
+- Validate reaction emoji on the server against the bundled emoji picker data;
+  render reactions as text and use a delegated click listener.
+- Restrict avatar presets to the five built-in choices in the model, profile form,
+  and user information endpoint; reset invalid stored presets to the default
+  (migration `chat/migrations/0034_reset_invalid_avatar_presets.py`).
+- Build user profile hover cards with DOM APIs.
+
+### Fixed
+
+- Render the chat room's superuser flag as a boolean.
+- Restore loading of the API tokens page script and its Copy button.
+- URL-encode the search query in admin dashboard pagination links.
+- Notify group members when a group-restricted channel is deleted.
+- Match mention usernames literally, including punctuation.
+
 ## 0.7.0
 
 ### Added
