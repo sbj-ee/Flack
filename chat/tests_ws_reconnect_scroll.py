@@ -34,7 +34,7 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
         self.client.force_login(self.user)
 
     def test_version_bumped(self):
-        self.assertEqual(_read('VERSION').strip(), '0.7.1')
+        self.assertEqual(_read('VERSION').strip(), '0.8.0')
 
     def test_base_loads_reconnect_before_global(self):
         html = self.client.get('/').content.decode()
