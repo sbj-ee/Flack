@@ -71,6 +71,17 @@ class _FakeRedis:
     def expire(self, key, ttl):
         return True
 
+    def eval(self, script, numkeys, *args):
+        keys, window = args[:numkeys], args[numkeys]
+        result = []
+        for key in keys:
+            new_key = key not in self.store
+            count = self.incr(key)
+            if new_key:
+                self.expire(key, window)
+            result.append(count)
+        return result
+
 
 class RegistrationThrottleTests(TestCase):
     def test_register_allowed_blocks_after_limit(self):

@@ -22,7 +22,7 @@ from .middleware import AGE_GATE_COOKIE
 from .models import APIToken, Channel, GeofenceAllowlist, GeofenceRule, InviteToken, Message, UserStatus
 from .test_utils import flush_throttle_redis
 
-PASSWORD = 'GoodPass1!'
+PASSWORD = 'GoodPass1!'  # pragma: allowlist secret
 IP = '192.0.2.10'
 OTHER_IP = '192.0.2.11'
 PUBLIC_IP = '8.8.8.8'
@@ -204,7 +204,7 @@ class LoginLockoutTests(RedisTestCase):
         self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_admin_login_success_and_staff_check(self):
-        self.login(password='wrong-password', path='/admin/login/')
+        self.login(password='wrong-password', path='/admin/login/')  # pragma: allowlist secret
         resp = self.login(path='/admin/login/')
         self.assertEqual(resp.status_code, 302)
         self.assertFalse(self.r.exists(limits._login_key(IP, 'hardener')))
