@@ -2,6 +2,37 @@
 
 All notable changes to this project are documented here. The version lives in the `VERSION` file.
 
+## 0.9.0
+
+### Added
+
+- Optional expiration for personal API tokens (migration `chat/migrations/0035_apitoken_expires_at.py`).
+  Existing tokens and tokens created without an expiration do not expire.
+- Rate limit of 120 reads per minute for `/api/v1/`, with a `Retry-After` header.
+- Short-lived cache for geofence rules, allowlist entries, and location lookups,
+  cleared when an administrator changes the geofence.
+- Permissions-Policy response header and an explicit two-week session lifetime.
+- Deployment guidance for file permissions and log rotation in `deploy/OPERATIONS.md`.
+
+### Changed
+
+- Login lockout now applies per IP address and username, with a separate cap on
+  failed logins per IP address, and also covers the Django admin sign-in page.
+- API message search accepts offsets up to 1000 and counts up to 1000 matches
+  (`total_capped` indicates additional matches).
+- Avatar uploads are limited to 2 MB, saved under random UUID filenames, and
+  re-encoded to remove image metadata such as EXIF.
+
+### Security
+
+- Event log entries strip control characters so each event remains on one line.
+- Rate-limit counters and their expiration times are updated atomically in Redis.
+- Redis connections are retried after a cooldown instead of remaining disabled.
+- The age acknowledgment cookie is marked Secure when debug mode is off.
+- Responses involving invite links are not cached and do not send referrers to other sites.
+- Notification links navigate only to pages on the same site.
+- Documentation recommends `ssl-mode=VERIFY_IDENTITY` for remote MySQL/MariaDB connections.
+
 ## 0.8.0
 
 ### Security

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'chat.middleware.InvitePrivacyMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -136,6 +137,15 @@ if _allowed_hosts:
     ALLOWED_HOSTS = [h.strip() for h in _allowed_hosts.split(',') if h.strip()]
 else:
     ALLOWED_HOSTS = ['*'] if DEBUG else []
+
+# Sessions expire two weeks after they are created (Django's default lifetime).
+SESSION_COOKIE_AGE = 14 * 24 * 60 * 60
+
+# Browser features Flack does not use.
+PERMISSIONS_POLICY = (
+    'camera=(), microphone=(), geolocation=(), payment=(), usb=(), '
+    'serial=(), bluetooth=(), magnetometer=(), gyroscope=(), accelerometer=()'
+)
 
 # Production security hardening (no-ops in local dev). Secure cookies assume
 # HTTPS, which is the production expectation.

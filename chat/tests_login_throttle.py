@@ -2,6 +2,7 @@ from django.test import TestCase, Client
 from django.contrib.auth.models import User
 
 from . import limits
+from .test_utils import flush_throttle_redis
 from .middleware import AGE_GATE_COOKIE
 
 GOOD = 'GoodPass1!'   # pragma: allowlist secret
@@ -16,8 +17,8 @@ class LoginThrottleTests(TestCase):
         self.user.save()
         self.client = Client()
         self.client.cookies[AGE_GATE_COOKIE] = '1'
-        limits.clear_login_failures(TEST_IP)
-        self.addCleanup(lambda: limits.clear_login_failures(TEST_IP))
+        flush_throttle_redis()
+        self.addCleanup(flush_throttle_redis)
 
     def _attempt(self, password):
         return self.client.post('/login/', {'username': 'lockme', 'password': password})
@@ -27,7 +28,7 @@ class LoginThrottleTests(TestCase):
             self.skipTest("Redis not available")
         for _ in range(limits.LOGIN_MAX_ATTEMPTS):
             self._attempt(WRONG)
-        self.assertTrue(limits.is_login_locked(TEST_IP))
+        self.assertTrue(limits.is_login_locked(TEST_IP, 'lockme'))
         # Even the correct password is now blocked.
         resp = self._attempt(GOOD)
         self.assertEqual(resp.status_code, 200)  # re-renders login, not a 302 redirect
@@ -40,7 +41,7 @@ class LoginThrottleTests(TestCase):
             self._attempt(WRONG)
         resp = self._attempt(GOOD)
         self.assertEqual(resp.status_code, 302)  # logged in
-        self.assertFalse(limits.is_login_locked(TEST_IP))
+        self.assertFalse(limits.is_login_locked(TEST_IP, 'lockme'))
 
     def test_helpers_fail_open_without_ip(self):
         self.assertFalse(limits.is_login_locked(None))

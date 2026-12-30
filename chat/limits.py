@@ -5,6 +5,10 @@ user's send rate is capped across both the socket and the file-upload endpoint.
 Both helpers fail open (allow) if Redis is unavailable, so messaging keeps
 working without Redis (presence/limits just degrade).
 """
+import hashlib
+import time
+import unicodedata
+
 
 # Maximum characters allowed in a single message body.
 MAX_MESSAGE_LENGTH = 4000
@@ -12,6 +16,31 @@ MAX_MESSAGE_LENGTH = 4000
 # At most RATE_LIMIT_MAX messages per RATE_LIMIT_WINDOW seconds, per user.
 RATE_LIMIT_MAX = 15
 RATE_LIMIT_WINDOW = 10
+
+# API reads per authenticated user (or per IP for unauthenticated attempts).
+API_READ_LIMIT_MAX = 120
+API_READ_LIMIT_WINDOW = 60
+
+REDIS_RETRY_COOLDOWN = 30  # seconds
+
+# Increment counters and set the expiry atomically. TTL < 0 also repairs any
+# counter left without an expiry by an earlier interrupted update.
+_INCREMENT_LUA = """
+local result = {}
+for i, key in ipairs(KEYS) do
+    local count = redis.call('INCR', key)
+    if redis.call('TTL', key) < 0 then
+        redis.call('EXPIRE', key, ARGV[1])
+    end
+    result[i] = count
+end
+return result
+"""
+
+
+def _increment(redis_client, window, *keys):
+    counts = redis_client.eval(_INCREMENT_LUA, len(keys), *keys, window)
+    return [int(c) for c in counts]
 
 
 def _rate_key(user_id):
@@ -24,10 +53,8 @@ async def check_rate_async(redis_client, user_id):
         return True
     try:
         key = _rate_key(user_id)
-        count = await redis_client.incr(key)
-        if count == 1:
-            await redis_client.expire(key, RATE_LIMIT_WINDOW)
-        return count <= RATE_LIMIT_MAX
+        counts = await redis_client.eval(_INCREMENT_LUA, 1, key, RATE_LIMIT_WINDOW)
+        return int(counts[0]) <= RATE_LIMIT_MAX
     except Exception:
         return True
 
@@ -38,84 +65,134 @@ def check_rate_sync(redis_client, user_id):
         return True
     try:
         key = _rate_key(user_id)
-        count = redis_client.incr(key)
-        if count == 1:
-            redis_client.expire(key, RATE_LIMIT_WINDOW)
+        count = _increment(redis_client, RATE_LIMIT_WINDOW, key)[0]
         return count <= RATE_LIMIT_MAX
     except Exception:
         return True
 
 
 # --- Login brute-force protection -------------------------------------------
-# Lock an IP after too many failed logins within the window. Fails open if
-# Redis is down (so a Redis outage can't lock everyone out).
+# Lock an (IP, username) pair after too many failed logins, and cap all failed
+# logins from one IP across usernames. Fails open if Redis is down.
 LOGIN_MAX_ATTEMPTS = 8
+LOGIN_IP_MAX_ATTEMPTS = 40
 LOGIN_LOCKOUT_WINDOW = 900  # seconds (15 minutes)
 
 _login_redis_client = None
+_login_redis_retry_at = 0.0
 
 
 def _login_redis():
-    """Lazily create a sync Redis client for the login throttle."""
-    global _login_redis_client
-    if _login_redis_client is None:
+    """Lazily create a sync Redis client for throttles, retrying after a cooldown."""
+    global _login_redis_client, _login_redis_retry_at
+    if _login_redis_client is None or (
+        _login_redis_client is False and time.monotonic() >= _login_redis_retry_at
+    ):
         try:
             import redis
             from .redis_config import redis_params
             _login_redis_client = redis.Redis(**redis_params())
         except Exception:
             _login_redis_client = False
+            _login_redis_retry_at = time.monotonic() + REDIS_RETRY_COOLDOWN
     return _login_redis_client or None
 
 
-def _login_key(ip):
-    return f'login_fails_{ip}'
+def _login_key(ip, username):
+    normalized = unicodedata.normalize('NFKC', '' if username is None else str(username)).strip().casefold()
+    digest = hashlib.sha256(normalized.encode('utf-8', 'surrogatepass')).hexdigest()
+    return f'login_fails_{ip}:user:{digest}'
 
 
-def record_login_failure(ip):
-    """Count a failed login for this IP (fixed window from the first failure)."""
+def _login_ip_key(ip):
+    return f'login_fails_{ip}:ip'
+
+
+def _login_counters(ip, username):
+    return (
+        (_login_key(ip, username), LOGIN_MAX_ATTEMPTS),
+        (_login_ip_key(ip), LOGIN_IP_MAX_ATTEMPTS),
+    )
+
+
+def record_login_failure(ip, username=None):
+    """Count a failed login for this (IP, username) pair and for the IP."""
     r = _login_redis()
     if not r or not ip:
         return
     try:
-        key = _login_key(ip)
-        if r.incr(key) == 1:
-            r.expire(key, LOGIN_LOCKOUT_WINDOW)
+        _increment(r, LOGIN_LOCKOUT_WINDOW, _login_key(ip, username), _login_ip_key(ip))
     except Exception:
         pass
 
 
-def is_login_locked(ip):
+def is_login_locked(ip, username=None):
     r = _login_redis()
     if not r or not ip:
         return False
     try:
-        val = r.get(_login_key(ip))
-        return bool(val) and int(val) >= LOGIN_MAX_ATTEMPTS
+        counters = _login_counters(ip, username)
+        values = r.mget([key for key, _ in counters])
+        return any(
+            val and int(val) >= maximum
+            for val, (_, maximum) in zip(values, counters)
+        )
     except Exception:
         return False
 
 
-def login_lockout_remaining(ip):
-    """Seconds remaining on an IP's lockout (0 if not locked)."""
+def login_lockout_remaining(ip, username=None):
+    """Seconds remaining on the lockout (0 if not locked)."""
     r = _login_redis()
     if not r or not ip:
         return 0
     try:
-        ttl = r.ttl(_login_key(ip))
-        return ttl if ttl and ttl > 0 else 0
+        remaining = 0
+        for key, maximum in _login_counters(ip, username):
+            val = r.get(key)
+            if val and int(val) >= maximum:
+                ttl = r.ttl(key)
+                if ttl and ttl > remaining:
+                    remaining = ttl
+        return remaining
     except Exception:
         return 0
 
 
-def clear_login_failures(ip):
+def clear_login_failures(ip, username=None):
+    """Clear this (IP, username) counter after a successful login.
+
+    The per-IP counter is kept so that signing in to one account cannot reset
+    the cap on failures across many usernames.
+    """
     r = _login_redis()
     if not r or not ip:
         return
     try:
-        r.delete(_login_key(ip))
+        r.delete(_login_key(ip, username))
     except Exception:
         pass
+
+
+def check_api_read(user_id=None, ip=None):
+    """Count an API read. Returns (allowed, retry_after_seconds). Fails open."""
+    if user_id is not None:
+        key = f'rate_api_read_user_{user_id}'
+    elif ip:
+        key = f'rate_api_read_ip_{ip}'
+    else:
+        return True, 0
+    r = _login_redis()
+    if not r:
+        return True, 0
+    try:
+        count = _increment(r, API_READ_LIMIT_WINDOW, key)[0]
+        if count <= API_READ_LIMIT_MAX:
+            return True, 0
+        ttl = r.ttl(key)
+        return False, ttl if ttl and ttl > 0 else API_READ_LIMIT_WINDOW
+    except Exception:
+        return True, 0
 
 
 # --- Registration throttle -------------------------------------------------
@@ -133,9 +210,7 @@ def register_allowed(ip):
         return True
     try:
         key = f'register_attempts_{ip}'
-        count = r.incr(key)
-        if count == 1:
-            r.expire(key, REGISTER_WINDOW)
+        count = _increment(r, REGISTER_WINDOW, key)[0]
         return count <= REGISTER_MAX_ATTEMPTS
     except Exception:
         return True

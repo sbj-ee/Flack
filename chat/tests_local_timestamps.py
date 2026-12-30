@@ -124,15 +124,15 @@ class RenderedTimeElementTests(TestCase):
         UserStatus.objects.update_or_create(user=self.alice, defaults={'timezone': 'America/Denver'})
         html = _client(self.alice).get(reverse('channel_list')).content.decode()
         self.assertIn('data-user-timezone="America/Denver"', html)
-        self.assertIn('chat/global.js?v=16', html)
+        self.assertIn('chat/global.js?v=17', html)
         room = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
         self.assertIn('chat/chat.js?v=36', room)
 
     def test_version_is_0_4_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:
-            self.assertEqual(fh.read().strip(), '0.8.0')
+            self.assertEqual(fh.read().strip(), '0.9.0')
         if not os.environ.get('FLACK_VERSION'):
-            self.assertEqual(self.client.get('/health/').json()['version'], '0.8.0')
+            self.assertEqual(self.client.get('/health/').json()['version'], '0.9.0')
 
 
 async def _connect(user, path):

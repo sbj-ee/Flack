@@ -2,28 +2,38 @@ from datetime import date
 
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.contrib.admin.forms import AdminAuthenticationForm
 from .models import Message, Channel, US_STATES, UserStatus as _UserStatus
 
 # Minimum age required to register/use the site.
 MINIMUM_AGE = 21
 
 
-class ThrottledAuthenticationForm(AuthenticationForm):
-    """Login form that blocks an IP after too many failed attempts (brute-force
-    protection). The failure counter is incremented by the user_login_failed
-    signal and cleared on success."""
+class LoginThrottleMixin:
+    """Block login after too many failed attempts for an (IP, username) pair
+    or from one IP overall. The counters are incremented by the user_login_failed
+    signal."""
 
     def clean(self):
         from . import limits
         from .geofence import client_ip_from_request
         ip = client_ip_from_request(self.request) if self.request else None
-        if ip and limits.is_login_locked(ip):
-            mins = max(1, (limits.login_lockout_remaining(ip) + 59) // 60)
+        username = self.cleaned_data.get('username')
+        if ip and limits.is_login_locked(ip, username):
+            mins = max(1, (limits.login_lockout_remaining(ip, username) + 59) // 60)
             raise forms.ValidationError(
                 f"Too many failed login attempts. Please try again in about {mins} minute(s).",
                 code='locked_out',
             )
         return super().clean()
+
+
+class ThrottledAuthenticationForm(LoginThrottleMixin, AuthenticationForm):
+    pass
+
+
+class ThrottledAdminAuthenticationForm(LoginThrottleMixin, AdminAuthenticationForm):
+    pass
 
 
 def _age_on(birth_date, today=None):
@@ -195,6 +205,79 @@ class UserProfileForm(forms.ModelForm):
         # status-only update), keep the user's existing theme rather than
         # failing validation.
         self.fields['theme'].required = False
+
+    MAX_AVATAR_SIZE = 2 * 1024 * 1024
+    MAX_AVATAR_PIXELS = 16_000_000
+    MAX_AVATAR_FRAMES = 100
+
+    def clean_avatar(self):
+        from django.core.files.uploadedfile import UploadedFile
+        avatar = self.cleaned_data.get('avatar')
+        if not avatar or not isinstance(avatar, UploadedFile):
+            # No change, clearing the field, or an existing stored avatar.
+            return avatar
+        if avatar.size > self.MAX_AVATAR_SIZE:
+            raise forms.ValidationError('Avatar too large. Maximum size is 2 MB.')
+
+        import io
+        import uuid
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image, ImageOps, ImageSequence
+
+        formats = {
+            'JPEG': ('jpg', 'image/jpeg'),
+            'PNG': ('png', 'image/png'),
+            'GIF': ('gif', 'image/gif'),
+            'WEBP': ('webp', 'image/webp'),
+        }
+
+        def strip(image):
+            # Copy only pixel data into a new image, dropping EXIF and other metadata.
+            has_alpha = image.mode in ('RGBA', 'LA', 'PA') or 'transparency' in image.info
+            converted = image.convert('RGBA' if has_alpha else 'RGB')
+            return Image.frombytes(converted.mode, converted.size, converted.tobytes())
+
+        try:
+            avatar.seek(0)
+            with Image.open(avatar) as image:
+                fmt = image.format
+                if fmt not in formats:
+                    raise forms.ValidationError('Unsupported avatar format. Use PNG, JPEG, GIF, or WebP.')
+                if image.width * image.height > self.MAX_AVATAR_PIXELS:
+                    raise forms.ValidationError('Avatar dimensions are too large.')
+                out = io.BytesIO()
+                animated = fmt in ('GIF', 'WEBP') and getattr(image, 'is_animated', False)
+                if animated:
+                    frames, durations = [], []
+                    pixels = 0
+                    for frame in ImageSequence.Iterator(image):
+                        pixels += frame.width * frame.height
+                        if len(frames) >= self.MAX_AVATAR_FRAMES or pixels > self.MAX_AVATAR_PIXELS * 4:
+                            raise forms.ValidationError('Animated avatar is too large.')
+                        durations.append(int(frame.info.get('duration', 100)))
+                        frames.append(strip(frame))
+                    frames[0].save(
+                        out, format=fmt, save_all=True, append_images=frames[1:],
+                        duration=durations, loop=int(image.info.get('loop', 0)),
+                    )
+                else:
+                    oriented = ImageOps.exif_transpose(image)
+                    clean = strip(oriented)
+                    if fmt == 'JPEG':
+                        clean = clean.convert('RGB')
+                        clean.save(out, format=fmt, quality=90)
+                    else:
+                        clean.save(out, format=fmt)
+                data = out.getvalue()
+        except forms.ValidationError:
+            raise
+        except Exception:
+            raise forms.ValidationError('Invalid or corrupt image file.')
+
+        if len(data) > self.MAX_AVATAR_SIZE:
+            raise forms.ValidationError('Avatar too large after processing. Maximum size is 2 MB.')
+        ext, content_type = formats[fmt]
+        return SimpleUploadedFile(f'{uuid.uuid4().hex}.{ext}', data, content_type=content_type)
 
     def clean(self):
         cleaned_data = super().clean()

@@ -34,12 +34,12 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
         self.client.force_login(self.user)
 
     def test_version_bumped(self):
-        self.assertEqual(_read('VERSION').strip(), '0.8.0')
+        self.assertEqual(_read('VERSION').strip(), '0.9.0')
 
     def test_base_loads_reconnect_before_global(self):
         html = self.client.get('/').content.decode()
         self.assertIn('chat/reconnect.js?v=1', html)
-        self.assertIn('chat/global.js?v=16', html)
+        self.assertIn('chat/global.js?v=17', html)
         self.assertIn('chat/style.css?v=28', html)
         self.assertLess(html.index('chat/reconnect.js'), html.index('chat/global.js'))
 

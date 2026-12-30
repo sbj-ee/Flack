@@ -174,7 +174,7 @@ class BackToChannelsBadgeTests(BadgeFixtureMixin, PresenceTestCase):
     def test_templates_use_bumped_cache_busters_and_scripts(self):
         html = self._room(self.alice, self.general).content.decode()
         self.assertIn('chat/chat.js?v=36', html)
-        self.assertIn('chat/global.js?v=16', html)
+        self.assertIn('chat/global.js?v=17', html)
         self.assertIn('chat/style.css?v=28', html)
 
 

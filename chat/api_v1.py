@@ -34,6 +34,9 @@ from .templatetags.chat_extras import iso_utc
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+MAX_SEARCH_OFFSET = 1000
+MAX_SEARCH_COUNT = 1000
+MAX_SEARCH_QUERY_LENGTH = 500
 SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
 
 SPEC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'openapi.json')
@@ -78,16 +81,41 @@ def api_view(methods):
                     return resp
                 bearer = apitokens.bearer_from_request(request)
                 request.api_token = None
+                is_read = request.method in SAFE_METHODS
+
+                def limited(user_id=None):
+                    from .geofence import client_ip_from_request
+                    allowed, retry_after = limits.check_api_read(
+                        user_id=user_id,
+                        ip=client_ip_from_request(request) if user_id is None else None,
+                    )
+                    if allowed:
+                        return None
+                    resp = error_response(429, 'Too many API requests. Please slow down.')
+                    resp['Retry-After'] = str(retry_after)
+                    return resp
+
+                def unauthorized(message):
+                    if is_read:
+                        resp = limited()
+                        if resp is not None:
+                            return resp
+                    return error_response(401, message)
+
                 if bearer is not None:
                     token = apitokens.lookup_token(bearer)
                     if token is None:
-                        return error_response(401, 'Invalid or revoked API token.')
+                        return unauthorized('Invalid or revoked API token.')
                     request.user = token.user
                     request.api_token = token
                 elif not request.user.is_authenticated:
-                    return error_response(
-                        401, "Authentication required. Send an API token as "
+                    return unauthorized(
+                        "Authentication required. Send an API token as "
                         "'Authorization: Bearer flk_...' or sign in.")
+                if is_read:
+                    resp = limited(user_id=request.user.id)
+                    if resp is not None:
+                        return resp
                 if (request.method not in SAFE_METHODS and request.api_token is not None
                         and request.api_token.scope == APIToken.SCOPE_READ):
                     return error_response(403, 'This API token is read-only.', 'read_only_token')
@@ -518,10 +546,15 @@ def search(request):
     query = (request.GET.get('q') or '').strip()
     if not query:
         raise ApiError(400, "'q' is required.")
+    if len(query) > MAX_SEARCH_QUERY_LENGTH:
+        raise ApiError(400, "'q' must be at most %d characters." % MAX_SEARCH_QUERY_LENGTH)
     limit = int_param(request, 'limit', DEFAULT_LIMIT, 1, MAX_LIMIT)
-    offset = int_param(request, 'offset', 0, 0, 100000)
+    offset = int_param(request, 'offset', 0, 0, MAX_SEARCH_OFFSET)
     qs = search_messages(request.user, query)
-    total = qs.count()
+    # Bound counting work; report whether more matches exist.
+    counted = list(qs.order_by().values_list('pk', flat=True)[:MAX_SEARCH_COUNT + 1])
+    total_capped = len(counted) > MAX_SEARCH_COUNT
+    total = min(len(counted), MAX_SEARCH_COUNT)
     ids = list(qs.order_by('-timestamp', '-id').values_list('id', flat=True)[offset:offset + limit])
     by_id = {m.id: m for m in messages_qs().filter(id__in=ids).select_related('channel')}
     results = []
@@ -531,8 +564,8 @@ def search(request):
         item['channel_name'] = m.channel.name
         item['is_dm'] = is_dm_channel(m.channel)
         results.append(item)
-    return JsonResponse({'query': query, 'total': total, 'offset': offset,
-                         'limit': limit, 'results': results})
+    return JsonResponse({'query': query, 'total': total, 'total_capped': total_capped,
+                         'offset': offset, 'limit': limit, 'results': results})
 
 
 # --- OpenAPI spec and docs ---------------------------------------------------

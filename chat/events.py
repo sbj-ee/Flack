@@ -5,6 +5,7 @@ console + a rotating file), giving an audit trail for registrations, the 21+ age
 acknowledgment, logins/logouts, and admin actions.
 """
 import logging
+import unicodedata
 
 logger = logging.getLogger('flack.events')
 
@@ -22,13 +23,21 @@ def client_ip(request):
 
 
 
+def _clean(value):
+    '''Remove control characters and Unicode line separators so each event stays on one line.'''
+    return ''.join(
+        ch for ch in str(value)
+        if unicodedata.category(ch) not in ('Cc', 'Cf', 'Zl', 'Zp')
+    )
+
+
 def _format(action, fields):
-    parts = [f'action={action}']
+    parts = [f'action={_clean(action)}']
     for key, value in fields.items():
         if value is None:
             continue
-        text = str(value).replace(' ', '_')
-        parts.append(f'{key}={text}')
+        text = _clean(value).replace(' ', '_')
+        parts.append(f'{_clean(key)}={text}')
     return ' '.join(parts)
 
 

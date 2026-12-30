@@ -12,9 +12,9 @@ from .geofence import client_ip_from_request
 @receiver(user_logged_in)
 def on_logged_in(sender, request, user, **kwargs):
     log_user_event('login', request=request, user=user)
-    # A successful login clears the brute-force counter for this IP.
+    # A successful login clears only this (IP, username) brute-force counter.
     if request:
-        limits.clear_login_failures(client_ip_from_request(request))
+        limits.clear_login_failures(client_ip_from_request(request), user.get_username())
 
 
 @receiver(user_logged_out)
@@ -31,4 +31,4 @@ def on_login_failed(sender, credentials, request=None, **kwargs):
         username=credentials.get('username', '-'),
     )
     if request:
-        limits.record_login_failure(client_ip_from_request(request))
+        limits.record_login_failure(client_ip_from_request(request), credentials.get('username'))

@@ -458,7 +458,7 @@ class OpenApiTests(Base):
         self.assertEqual(spec['openapi'], '3.1.0')
         from django.conf import settings
         self.assertEqual(spec['info']['version'], settings.APP_VERSION)
-        self.assertEqual(spec['info']['version'], '0.8.0')
+        self.assertEqual(spec['info']['version'], '0.9.0')
         self.assertEqual(set(spec['components']['securitySchemes']), {'bearerAuth', 'cookieAuth'})
         with self.settings(APP_VERSION='9.9.9'):
             self.assertEqual(self.client.get('/api/openapi.json').json()['info']['version'], '9.9.9')

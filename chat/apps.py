@@ -12,6 +12,8 @@ class ChatConfig(AppConfig):
 
         # Connect auth-event logging signals.
         from . import signals  # noqa: F401
+        from . import geofence
+        geofence.connect_cache_signals()
 
         # Start the scheduler in-process only for the single-process dev server
         # (`runserver`). In production the web tier runs multiple ASGI workers
