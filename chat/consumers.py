@@ -818,6 +818,7 @@ class ChatConsumer(BasePresenceConsumer):
 
     @database_sync_to_async
     def save_link_preview(self, message_id, preview_data):
+        from .utils import safe_http_url as _safe_preview_image
         msg = Message.objects.get(id=message_id)
         # Avoid duplicates
         if not LinkPreview.objects.filter(message=msg, url=preview_data['url']).exists():
@@ -826,7 +827,7 @@ class ChatConsumer(BasePresenceConsumer):
                 url=preview_data['url'],
                 title=preview_data['title'],
                 description=preview_data['description'],
-                image_url=preview_data['image_url'],
+                image_url=_safe_preview_image(preview_data['image_url']),
                 site_name=preview_data['site_name']
             )
 

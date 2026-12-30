@@ -635,6 +635,7 @@ function handleChannelDeleted(data) {
 }
 
 function handleChannelCreated(data) {
+    const dmChannelId = Number.parseInt(data.channel_id, 10);
     // Show toast notification
     showToast('New Conversation', `${data.created_by} started a conversation with you.`, 'var(--success-bg)');
 
@@ -645,7 +646,7 @@ function handleChannelCreated(data) {
     }
 
     // Check if it already exists
-    if (document.querySelector(`a[href="/chat/${data.channel_id}/"]`)) {
+    if (document.querySelector(`a[href="/chat/${dmChannelId}/"]`)) {
         return;
     }
 
@@ -661,15 +662,19 @@ function handleChannelCreated(data) {
     li.dataset.name = data.created_by.toLowerCase();
     li.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
     li.innerHTML = `
-        <a href="/chat/${data.channel_id}/" style="display: flex; align-items: center; gap: 8px; flex: 1;">
-            <span data-user-id="${data.created_by_id}" class="presence-dot status-online"></span>
-            ${data.created_by}
+        <a href="/chat/${dmChannelId}/" style="display: flex; align-items: center; gap: 8px; flex: 1;">
         </a>
-        <form method="post" action="/chat/${data.channel_id}/delete/" style="margin: 0;" onsubmit="return confirm('Delete this conversation?');">
+        <form method="post" action="/chat/${dmChannelId}/delete/" style="margin: 0;" onsubmit="return confirm('Delete this conversation?');">
             <input type="hidden" name="csrfmiddlewaretoken" value="${document.querySelector('[name=csrfmiddlewaretoken]')?.value || ''}">
             <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; padding: 5px;" title="Delete conversation">✕</button>
         </form>
     `;
+
+    const dmLink = li.querySelector('a');
+    const dmDot = document.createElement('span');
+    dmDot.className = 'presence-dot status-online';
+    dmDot.setAttribute('data-user-id', data.created_by_id == null ? '' : String(data.created_by_id));
+    dmLink.replaceChildren(dmDot, document.createTextNode(data.created_by == null ? '' : String(data.created_by)));
 
     // Add to beginning of list
     dmList.insertBefore(li, dmList.firstChild);

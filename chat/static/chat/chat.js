@@ -13,12 +13,109 @@ function escapeHtml(s) {
     return div.innerHTML;
 }
 
+let markdownSanitizerHooksInstalled = false;
+function installMarkdownSanitizerHooks() {
+    if (markdownSanitizerHooksInstalled || typeof DOMPurify === 'undefined') return;
+    markdownSanitizerHooksInstalled = true;
+    DOMPurify.addHook('uponSanitizeAttribute', function (node, data) {
+        if (data.attrName !== 'class') return;
+        const tag = (node.tagName || '').toLowerCase();
+        const kept = (tag === 'pre' || tag === 'code')
+            ? String(data.attrValue || '').split(/\s+/).filter(c => /^language-[A-Za-z0-9_+-]+$/.test(c))
+            : [];
+        if (kept.length) {
+            data.attrValue = kept.join(' ');
+        } else {
+            data.keepAttr = false;
+        }
+    });
+    DOMPurify.addHook('afterSanitizeAttributes', function (node) {
+        const tag = (node.tagName || '').toLowerCase();
+        if (tag === 'a' || tag === 'area' || (node.hasAttribute && node.hasAttribute('target'))) {
+            node.setAttribute('rel', 'noopener noreferrer');
+        }
+    });
+}
+
+function safeAttachmentUrl(value) {
+    if (typeof value !== 'string' || !value) return null;
+    try {
+        const parsed = new URL(value, window.location.href);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return value;
+    } catch (e) { /* invalid URL */ }
+    return null;
+}
+
+function safePreviewImageUrl(value) {
+    if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return null;
+    try {
+        const parsed = new URL(value);
+        return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function attachmentLink(name, url, css) {
+    const link = document.createElement('a');
+    if (url) link.setAttribute('href', url);
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    if (css) link.style.cssText = css;
+    link.textContent = '\u{1F4CE} ' + name;
+    return link;
+}
+
+// Build an attachment with DOM APIs so names and URLs never become HTML.
+function createAttachmentFragment(attachment, inThread) {
+    const frag = document.createDocumentFragment();
+    const name = attachment.name == null ? '' : String(attachment.name);
+    const url = safeAttachmentUrl(attachment.url);
+    if (!inThread) frag.appendChild(document.createElement('br'));
+    if (isImageFile(name)) {
+        const link = document.createElement('a');
+        if (url) link.setAttribute('href', url);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.className = 'message-image-link';
+        link.setAttribute('data-lightbox', '');
+        link.setAttribute('data-filename', name);
+        if (!inThread) link.setAttribute('aria-label', 'View image ' + name);
+        const img = document.createElement('img');
+        if (url) img.setAttribute('src', url);
+        img.alt = name;
+        img.className = inThread ? 'message-image thread-message-image' : 'message-image';
+        link.appendChild(img);
+        frag.appendChild(link);
+        if (!inThread) {
+            frag.appendChild(document.createElement('br'));
+            frag.appendChild(attachmentLink(name, url,
+                'color: var(--primary-color); text-decoration: none; font-size: 0.9em; opacity: 0.8;'));
+        }
+    } else if (inThread) {
+        frag.appendChild(attachmentLink(name, url, 'color: var(--primary-color); font-size:0.9em;'));
+    } else {
+        frag.appendChild(attachmentLink(name, url, 'color: var(--primary-color); text-decoration: none;'));
+    }
+    return frag;
+}
+
+function fillAttachmentPlaceholder(container, attachment, inThread) {
+    if (!attachment) return;
+    const slots = Array.from(container.querySelectorAll('[data-attachment-slot]'))
+        .filter(el => !el.closest('.message-content'));
+    const slot = slots[slots.length - 1];
+    if (slot) slot.replaceWith(createAttachmentFragment(attachment, inThread));
+}
+
 function renderMarkdown(text) {
     if (!text) return '';
     marked.use({ breaks: true });
     const rawHtml = marked.parse(text);
+    installMarkdownSanitizerHooks();
     const sanitized = DOMPurify.sanitize(rawHtml, {
-        ADD_ATTR: ['target', 'class']
+        ADD_ATTR: ['target', 'class'],
+        ALLOW_DATA_ATTR: false
     });
 
     // Apply syntax highlighting to code blocks if hljs is available
@@ -381,16 +478,12 @@ function handleCommandResponse(data) {
         font-size: 0.95em;
     `;
 
-    const commandBadge = `<span style="
-        background: rgba(255,255,255,0.1);
-        padding: 2px 6px;
-        border-radius: 3px;
-        font-family: monospace;
-        font-size: 0.85em;
-        margin-right: 8px;
-    ">${data.command}</span>`;
-
-    responseElement.innerHTML = `${commandBadge}${renderMarkdown(data.message)}`;
+    const commandBadge = document.createElement('span');
+    commandBadge.style.cssText = 'background: rgba(255,255,255,0.1); padding: 2px 6px; border-radius: 3px; font-family: monospace; font-size: 0.85em; margin-right: 8px;';
+    commandBadge.textContent = data.command == null ? '' : String(data.command);
+    const commandBody = document.createElement('template');
+    commandBody.innerHTML = renderMarkdown(typeof data.message === 'string' ? data.message : '');
+    responseElement.replaceChildren(commandBadge, commandBody.content);
     chatLog.appendChild(responseElement);
     chatLog.scrollTop = chatLog.scrollHeight;
 
@@ -550,8 +643,8 @@ function createMessageElement(data) {
         <div style="display:flex; justify-content:space-between; width:100%;">
             <div style="flex-grow: 1; margin-right: 15px; min-width: 0;">
                 <strong class="message-meta">
-                    <span class="presence-dot-small status-online" data-user-id="${data.user_id}"></span>
-                    <span class="user-hover" data-user-id="${data.user_id}">${data.user}</span>
+                    <span class="presence-dot-small status-online" data-user-id="${escapeAttr(data.user_id)}"></span>
+                    <span class="user-hover" data-user-id="${escapeAttr(data.user_id)}"></span>
                     ${data.is_superuser ? '<span class="badge badge-admin" title="Administrator">ADMIN</span>' : ''}
                     ${!data.is_superuser && data.is_staff ? '<span class="badge badge-mod" title="Moderator">MOD</span>' : ''}
                     <time class="message-time local-time" datetime="${escapeAttr(data.timestamp)}" data-time-format="smart" title="${ts.full}" style="font-size:0.75em; color:var(--text-soft); font-weight:normal; cursor:default;">${ts.short}</time>
@@ -560,21 +653,15 @@ function createMessageElement(data) {
     `;
 
     if (data.attachment) {
-        if (isImageFile(data.attachment.name)) {
-            contentHtml += `<br>
-                <a href="${data.attachment.url}" target="_blank" class="message-image-link" data-lightbox data-filename="${escapeHtml(data.attachment.name)}" aria-label="View image ${escapeHtml(data.attachment.name)}">
-                    <img src="${data.attachment.url}" alt="${escapeHtml(data.attachment.name)}" class="message-image">
-                </a>
-                <br>
-                <a href="${data.attachment.url}" target="_blank" style="color: var(--primary-color); text-decoration: none; font-size: 0.9em; opacity: 0.8;">📎 ${data.attachment.name}</a>`;
-        } else {
-            contentHtml += `<br><a href="${data.attachment.url}" target="_blank" style="color: var(--primary-color); text-decoration: none;">📎 ${data.attachment.name}</a>`;
-        }
+        contentHtml += '<span data-attachment-slot></span>';
     }
 
     contentHtml += `</div>${actions}</div>`;
 
     messageElement.innerHTML = contentHtml;
+    const userSpan = messageElement.querySelector('.message-meta .user-hover');
+    if (userSpan) userSpan.textContent = data.user == null ? '' : String(data.user);
+    fillAttachmentPlaceholder(messageElement, data.attachment, false);
     chatLog.appendChild(messageElement);
     refreshDayDividers();
     if (scrollCtl) {
@@ -1288,11 +1375,7 @@ if (window.chatJsLoaded) {
 
         let attachmentHtml = '';
         if (data.attachment && data.attachment.url) {
-            if (isImageFile(data.attachment.name)) {
-                attachmentHtml = `<a href="${data.attachment.url}" target="_blank" class="message-image-link" data-lightbox data-filename="${escapeHtml(data.attachment.name || '')}"><img src="${data.attachment.url}" alt="${escapeHtml(data.attachment.name || '')}" class="message-image thread-message-image"></a>`;
-            } else {
-                attachmentHtml = `<a href="${data.attachment.url}" target="_blank" style="color: var(--primary-color); font-size:0.9em;">📎 ${data.attachment.name}</a>`;
-            }
+            attachmentHtml = '<span data-attachment-slot></span>';
         }
         const contentHtml = (data.message && data.message.trim())
             ? `<div class="message-content" style="color: white; overflow-wrap: break-word;">${renderMarkdown(data.message)}</div>` : '';
@@ -1302,12 +1385,24 @@ if (window.chatJsLoaded) {
         div.id = `thread-message-${data.id}`;
         div.innerHTML = `
         <div style="display:flex; justify-content:space-between;">
-             <div class="thread-message-meta" style="font-size:0.8rem; color:var(--text-soft); margin-bottom:2px;">${data.user_id ? `<span class="user-hover" data-user-id="${data.user_id}">${data.user}</span>` : data.user} <time class="message-time local-time" datetime="${escapeAttr(data.timestamp)}" data-time-format="smart" title="${liveTime(data.timestamp).full}" style="font-size:0.7rem; cursor:default;">${liveTime(data.timestamp).short}</time></div>
+             <div class="thread-message-meta" style="font-size:0.8rem; color:var(--text-soft); margin-bottom:2px;"><span class="thread-message-user"></span> <time class="message-time local-time" datetime="${escapeAttr(data.timestamp)}" data-time-format="smart" title="${liveTime(data.timestamp).full}" style="font-size:0.7rem; cursor:default;">${liveTime(data.timestamp).short}</time></div>
              ${actionsHtml}
         </div>
         ${contentHtml}
         ${attachmentHtml}
     `;
+
+        const threadUser = div.querySelector('.thread-message-meta .thread-message-user');
+        if (threadUser) {
+            threadUser.textContent = data.user == null ? '' : String(data.user);
+            if (data.user_id) {
+                threadUser.classList.add('user-hover');
+                threadUser.setAttribute('data-user-id', String(data.user_id));
+            }
+        }
+        if (data.attachment && data.attachment.url) {
+            fillAttachmentPlaceholder(div, data.attachment, true);
+        }
 
         // Insert in ascending message-id order so HTTP-loaded and WS replies
         // interleave correctly regardless of arrival order.
@@ -1362,10 +1457,15 @@ if (window.chatJsLoaded) {
         parentDiv.style.borderBottom = '1px solid rgba(255,255,255,0.1)';
         parentDiv.style.marginBottom = '15px';
         parentDiv.style.paddingBottom = '15px';
-        parentDiv.innerHTML = `
-        <div style="font-size:0.9em; color:var(--text-soft); margin-bottom:5px;">In reply to <strong>${parentUser}</strong>:</div>
-        <div style="font-style:italic; color:var(--text-main);">${parentContent}</div>
-        `;
+        const parentHeader = document.createElement('div');
+        parentHeader.style.cssText = 'font-size:0.9em; color:var(--text-soft); margin-bottom:5px;';
+        const parentName = document.createElement('strong');
+        parentName.textContent = parentUser;
+        parentHeader.append(document.createTextNode('In reply to '), parentName, document.createTextNode(':'));
+        const parentBody = document.createElement('div');
+        parentBody.style.cssText = 'font-style:italic; color:var(--text-main);';
+        parentBody.innerHTML = parentContent; // already rendered and sanitized message content
+        parentDiv.append(parentHeader, parentBody);
         container.prepend(parentDiv);
     };
 
@@ -1625,12 +1725,14 @@ if (window.chatJsLoaded) {
 
         // OG data is fetched from a remote (untrusted) page, so build the card with
         // DOM APIs + textContent — never innerHTML — to avoid XSS.
-        if (data.image_url && /^https?:\/\//i.test(data.image_url)) {
-            const img = document.createElement('div');
-            img.style.height = '150px';
-            img.style.backgroundImage = `url("${data.image_url.replace(/["\\]/g, '')}")`;
-            img.style.backgroundSize = 'cover';
-            img.style.backgroundPosition = 'center';
+        const previewImageUrl = safePreviewImageUrl(data.image_url);
+        if (previewImageUrl) {
+            const img = document.createElement('img');
+            img.setAttribute('src', previewImageUrl);
+            img.alt = '';
+            img.loading = 'lazy';
+            img.referrerPolicy = 'no-referrer';
+            img.style.cssText = 'display: block; width: 100%; height: 150px; object-fit: cover; object-position: center;';
             card.appendChild(img);
         }
 

@@ -241,3 +241,10 @@ def is_online(user):
 @register.filter
 def get_item(dictionary, key):
     return dictionary.get(key)
+
+
+@register.filter
+def http_url(value):
+    """Return value if it is an absolute http(s) URL, otherwise an empty string."""
+    from ..utils import safe_http_url
+    return safe_http_url(value) or ''
