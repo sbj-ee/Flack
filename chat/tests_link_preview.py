@@ -85,7 +85,7 @@ class LinkPreviewBroadcastTests(PresenceTestCase):
 
     async def test_link_preview_broadcast(self):
         user = await database_sync_to_async(User.objects.create_user)(
-            username='lp', password='pw'
+            username='lp', password='pw'  # pragma: allowlist secret
         )
         channel = await database_sync_to_async(Channel.objects.create)(name='general')
 

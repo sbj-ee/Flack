@@ -441,7 +441,7 @@ class AdminActionHardeningTests(DNSTestCase):
         self.act('reset_password', new_password='')
         mine.refresh_from_db()
         self.assertIsNone(mine.revoked_at)
-        self.act('reset_password', new_password='Another-Long-Password-927!')
+        self.act('reset_password', new_password='Another-Long-Password-927!')  # pragma: allowlist secret
         mine.refresh_from_db()
         other.refresh_from_db()
         self.assertIsNotNone(mine.revoked_at)
