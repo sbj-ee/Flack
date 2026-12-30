@@ -229,7 +229,21 @@ class Release071BugTests(Fixture, TestCase):
         for user, expected in [(self.user, 'false'), (self.admin, 'true')]:
             self.client.force_login(user)
             resp = self.client.get(reverse('chat_room', args=[self.channel.id]))
-            self.assertContains(resp, f'window.isSuperuser = {expected};')
+            self.assertContains(resp, f'data-is-superuser="{expected}"')
+            self.assertContains(resp, '/static/chat/page_actions.js?v=1')
+
+        import shutil
+        import subprocess
+        from pathlib import Path
+        from django.conf import settings
+        node = shutil.which('node')
+        if node:
+            script = Path(settings.BASE_DIR, 'chat', 'static', 'chat', 'page_actions.js')
+            harness = "const fs=require('fs'),vm=require('vm');const out=[];for(const v of ['false','true']){const cfg={dataset:{channelId:'1',currentUserId:'1',isSuperuser:v}};const document={getElementById:id=>id==='flack-chat-config'?cfg:null,addEventListener(){}};const window={};vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),{window,document});out.push([typeof window.isSuperuser,window.isSuperuser]);}console.log(JSON.stringify(out));"
+            result = subprocess.run([node, '-e', harness, str(script)],
+                                    check=True, capture_output=True, text=True, timeout=10)
+            self.assertEqual(json.loads(result.stdout),
+                             [['boolean', False], ['boolean', True]])
 
     def test_api_tokens_page_loads_script(self):
         resp = self.client.get(reverse('api_tokens'))

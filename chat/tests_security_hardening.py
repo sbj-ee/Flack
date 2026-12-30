@@ -419,7 +419,7 @@ class CspAndVendoringTests(TestCase):
     def test_csp_and_nosniff_on_pages(self):
         resp = self.client.get(reverse('login'))
         csp = resp['Content-Security-Policy']
-        for directive in ("default-src 'self'", "script-src 'self' 'unsafe-inline'",
+        for directive in ("default-src 'self'", "script-src 'self'",
                           "connect-src 'self' ws: wss:", "object-src 'none'",
                           "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'"):
             self.assertIn(directive, csp)

@@ -112,7 +112,7 @@
 <div class="channel-section" style="margin-top: 30px;">
     <div style="display:flex; justify-content:space-between; align-items:center;">
         <h2 style="font-size: 1.1em; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Direct Messages</h2>
-        <button onclick="openDmModal()"
+        <button data-action="open-dm-modal"
             style="background:none; border:none; color:var(--primary-color); cursor:pointer; font-size:1.2em;"
             title="New Message">+</button>
     </div>
@@ -136,7 +136,7 @@
                 {% endif %}
             </a>
             <form method="post" action="{% url 'delete_channel' dm.id %}" style="margin: 0;"
-                  onsubmit="return confirm('Delete this conversation?');">
+                  data-confirm="Delete this conversation?">
                 {% csrf_token %}
                 <button type="submit" style="background: none; border: none; color: var(--error-color); cursor: pointer; padding: 5px;" title="Delete conversation">✕</button>
             </form>
@@ -152,11 +152,13 @@
     <ul id="contact-list">
         {% for c in contacts %}
         <li class="nav-item" data-name="{{ c.contact_user.username|lower }}" style="display: flex; justify-content: space-between; align-items: center;">
-            <a href="{% url 'start_dm' c.contact_user.id %}" style="display: flex; align-items: center; gap: 8px; flex: 1;">
+            <form method="post" action="{% url 'start_dm' c.contact_user.id %}" style="margin: 0; flex: 1; display: flex;">{% csrf_token %}
+            <button type="submit" class="dm-start-button" style="display: flex; align-items: center; gap: 8px; flex: 1; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0;">
                 <span data-user-id="{{ c.contact_user.id }}"
                     class="presence-dot {% if c.contact_user|is_online %}status-online{% else %}status-offline{% endif %}"></span>
                 <span class="user-hover" data-user-id="{{ c.contact_user.id }}">{{ c.contact_user.username }}</span>
-            </a>
+            </button>
+            </form>
             <form method="post" action="{% url 'toggle_contact' c.contact_user.id %}" style="margin: 0;">
                 {% csrf_token %}
                 <button type="submit" style="background: none; border: none; color: var(--warning-color); cursor: pointer; padding: 5px;" title="Remove from contacts">★</button>
@@ -173,7 +175,7 @@
     style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:2000;">
     <div
         style="position:relative; width: 400px; max-width: 90vw; margin: 80px auto; background: var(--bg-dark); padding: 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);">
-        <button onclick="document.getElementById('dm-modal').style.display='none'"
+        <button data-action="close-dm-modal"
             style="position:absolute; top:10px; right:15px; background:none; border:none; color:var(--text-soft); font-size:1.5rem; cursor:pointer;">&times;</button>
         <h3 style="margin-top:0;">New Message</h3>
         <p style="color:var(--text-soft); font-size:0.9em;">Select a user to message:</p>
@@ -182,8 +184,9 @@
         <div style="max-height: 300px; overflow-y: auto;">
             {% for u in users %}
             <div class="dm-user-row" data-username="{{ u.username|lower }}">
-            <a href="{% url 'start_dm' u.id %}"
-                style="display:block; padding: 10px; color:white;">
+            <form method="post" action="{% url 'start_dm' u.id %}" style="margin: 0;">{% csrf_token %}
+            <button type="submit" class="dm-start-button"
+                style="display:block; width:100%; padding: 10px; color:white; background:none; border:none; font:inherit; text-align:left; cursor:pointer;">
                 <div style="display:flex; gap:10px; align-items:center;">
                     <div style="position: relative;">
                         {% if u.status.avatar %}
@@ -206,7 +209,8 @@
                     </div>
                     {{ u.username }}
                 </div>
-            </a>
+            </button>
+            </form>
             <form method="post" action="{% url 'toggle_contact' u.id %}" style="margin:0; line-height:0;">
                 {% csrf_token %}
                 <button type="submit"
@@ -226,56 +230,7 @@
 {% endblock %}
 
 {% block extra_head %}
-<script>
-    // Open the "New Message" modal, reset its search filter and focus the box.
-    function openDmModal() {
-        const modal = document.getElementById('dm-modal');
-        if (!modal) return;
-        modal.style.display = 'block';
-        const search = document.getElementById('dm-search');
-        if (search) {
-            search.value = '';
-            filterDmUsers('');
-            setTimeout(() => search.focus(), 50);
-        }
-    }
+{% load static %}
+<script src="{% static 'chat/channel_list.js' %}?v=1"></script>
 
-    // Show only DM users whose username contains the term.
-    function filterDmUsers(term) {
-        term = (term || '').toLowerCase().trim();
-        let visible = 0;
-        document.querySelectorAll('.dm-user-row').forEach(row => {
-            const name = row.getAttribute('data-username') || '';
-            const show = name.includes(term);
-            row.style.display = show ? '' : 'none';
-            if (show) visible++;
-        });
-        const noRes = document.getElementById('dm-no-results');
-        if (noRes) noRes.style.display = visible === 0 ? 'block' : 'none';
-    }
-
-    document.addEventListener('DOMContentLoaded', function () {
-        const dmSearch = document.getElementById('dm-search');
-        if (dmSearch) {
-            dmSearch.addEventListener('input', e => filterDmUsers(e.target.value));
-        }
-
-        const searchInput = document.getElementById('sidebar-search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', function (e) {
-                const term = e.target.value.toLowerCase();
-                const items = document.querySelectorAll('.nav-item');
-
-                items.forEach(item => {
-                    const name = item.getAttribute('data-name');
-                    if (name.includes(term)) {
-                        item.style.display = '';
-                    } else {
-                        item.style.display = 'none';
-                    }
-                });
-            });
-        }
-    });
-</script>
 {% endblock %}

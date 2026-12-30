@@ -296,8 +296,8 @@ class NotificationVersionTests(NotificationFixture):
 
     def test_cache_busters(self):
         html = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertIn('chat/chat.js?v=35', html)
-        self.assertIn('chat/global.js?v=16', html)
+        self.assertIn('chat/chat.js?v=36', html)
+        self.assertIn('chat/global.js?v=17', html)
         self.assertIn('chat/style.css?v=28', html)
 
     def test_client_uses_shared_handler(self):

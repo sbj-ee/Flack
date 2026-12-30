@@ -1,3 +1,4 @@
+import logging
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -7,6 +8,8 @@ from .templatetags.chat_extras import iso_utc
 from .models import Channel, Message
 from django.http import JsonResponse
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 # Number of top-level messages loaded per page (initial render and scroll-up).
 MESSAGE_PAGE_SIZE = 50
@@ -209,6 +212,11 @@ def start_dm(request, user_id):
     if candidates.exists():
         return redirect('chat_room', channel_id=candidates.first().id)
 
+    # Starting a new DM creates a channel, so it requires POST (CSRF-protected).
+    # A GET for a DM that doesn't exist yet just returns to the channel list.
+    if request.method != 'POST':
+        return redirect('channel_list')
+
     # Create new DM
     # Name isn't strictly used for display in DMs usually, but we need one.
     # We'll calculate display name in template.
@@ -353,6 +361,11 @@ def age_gate(request):
 def chat_room(request, channel_id):
     channel = get_object_or_404(Channel, id=channel_id)
 
+    # Check permission before touching read state: Public, or User in Group,
+    # or User in Members (for DMs).
+    if not user_can_access_channel(request.user, channel):
+        return redirect('channel_list')
+
     # Capture the previous read position before advancing it, so we can show an
     # "unread" divider before the first message the user hasn't seen yet.
     _prev_state = ChannelReadState.objects.filter(user=request.user, channel=channel).first()
@@ -365,10 +378,6 @@ def chat_room(request, channel_id):
         defaults={'last_read_at': timezone.now()}
     )
     
-    # Check permission: Public, or User in Group, or User in Members (for DMs)
-    if not user_can_access_channel(request.user, channel):
-        return redirect('channel_list')
-
     # Get sidebar data with unread counts
     public_group_channels = Channel.objects.filter(
         visible_channels_q(request.user)
@@ -523,7 +532,12 @@ def send_message(request):
             parent_id = request.POST.get('parent_id')
             if parent_id:
                 try:
-                    message.parent = Message.objects.get(id=parent_id, channel=message.channel)
+                    parent = Message.objects.get(id=parent_id, channel=message.channel)
+                    # Threads are one level deep: replying to a reply attaches
+                    # to the top-level parent (same as /api/v1).
+                    if parent.parent_id is not None:
+                        parent = parent.parent
+                    message.parent = parent
                 except (Message.DoesNotExist, ValueError, TypeError):
                     pass
             message.save()
@@ -586,6 +600,8 @@ def send_message(request):
 @login_required
 def toggle_mute(request, channel_id):
     """Toggle whether the current user has muted notifications for a channel."""
+    if request.method != 'POST':
+        return JsonResponse({'error': 'POST required.'}, status=405)
     channel = get_object_or_404(Channel, id=channel_id)
     if not user_can_access_channel(request.user, channel):
         return JsonResponse({'error': 'forbidden'}, status=403)
@@ -801,6 +817,21 @@ def _render_admin_with_state(request, **state):
     request.admin_form_state = state
     return custom_admin(request)
 
+def _username_error(username):
+    """Return an error message if username isn't a valid Django username."""
+    from django.contrib.auth.validators import UnicodeUsernameValidator
+    if not username:
+        return "Username is required."
+    max_length = User._meta.get_field('username').max_length
+    if len(username) > max_length:
+        return f"Username must be {max_length} characters or fewer."
+    try:
+        UnicodeUsernameValidator()(username)
+    except ValidationError:
+        return "Enter a valid username. Letters, digits and @/./+/-/_ only."
+    return None
+
+
 @login_required
 def admin_action(request):
     if not request.user.is_superuser:
@@ -817,8 +848,11 @@ def admin_action(request):
                 password = request.POST.get('new_password')
                 errors = []
                 password_invalid = False
+                username_error = _username_error(username)
                 if not username or not password:
                     errors.append("Username and password required")
+                elif username_error:
+                    errors.append(username_error)
                 elif User.objects.filter(username=username).exists():
                     errors.append("Username already exists")
                 else:
@@ -829,6 +863,7 @@ def admin_action(request):
                         password_invalid = True
                     else:
                         User.objects.create_user(username=username, password=password)
+                        log_user_event('admin_create_user', request, target=username)
                         messages.success(request, f"User {username} created")
                         return redirect('custom_admin')
                 # Re-render (no redirect) so the username is kept and the error
@@ -843,14 +878,29 @@ def admin_action(request):
             user = User.objects.get(id=user_id)
             
             if action == 'delete_user':
+                if user.id == request.user.id:
+                    messages.error(request, "You can't delete your own account.")
+                    return redirect('custom_admin')
                 username = user.username
                 user.delete()
+                log_user_event('admin_delete_user', request, target=username)
                 messages.success(request, f"Deleted user {username}")
                 return redirect('custom_admin')
 
             elif action == 'update_user_details':
-                new_username = request.POST.get('username')
+                new_username = (request.POST.get('username') or '').strip()
                 new_email = request.POST.get('email')
+                username_error = _username_error(new_username)
+                if username_error:
+                    messages.error(request, username_error)
+                    return redirect('custom_admin')
+                if user.id == request.user.id:
+                    if request.POST.get('is_active') != 'true':
+                        messages.error(request, "You can't deactivate your own account.")
+                        return redirect('custom_admin')
+                    if request.POST.get('is_superuser') != 'true':
+                        messages.error(request, "You can't remove your own admin role.")
+                        return redirect('custom_admin')
                 # 'true' from the select options
                 user.is_active = request.POST.get('is_active') == 'true'
                 user.is_staff = request.POST.get('is_staff') == 'true'
@@ -903,6 +953,14 @@ def admin_action(request):
                     else:
                         user.set_password(new_password)
                         user.save()
+                        # Old API tokens must not outlive the password they
+                        # were issued under.
+                        from .models import APIToken
+                        revoked = APIToken.objects.filter(
+                            user=user, revoked_at__isnull=True,
+                        ).update(revoked_at=timezone.now())
+                        log_user_event('admin_reset_password', request,
+                                       target=user.username, tokens_revoked=revoked)
                         messages.success(request, f"Password reset for {user.username}")
                 if errors:
                     return _render_admin_with_state(
@@ -920,25 +978,30 @@ def admin_action(request):
                      messages.error(request, f"User {user.username} is banned from {group.name}")
                 else:
                     user.groups.add(group)
+                    log_user_event('admin_group_add', request, target=user.username, group=group.name)
                     messages.success(request, f"Added {user.username} to {group.name}")
             
             elif action == 'remove':
                 user.groups.remove(group)
+                log_user_event('admin_group_remove', request, target=user.username, group=group.name)
                 messages.success(request, f"Removed {user.username} from {group.name}")
                 
             elif action == 'ban':
                 user.groups.remove(group)
                 GroupBan.objects.get_or_create(user=user, group=group)
+                log_user_event('admin_group_ban', request, target=user.username, group=group.name)
                 messages.success(request, f"Banned {user.username} from {group.name}")
             
             elif action == 'unban':
                  GroupBan.objects.filter(user=user, group=group).delete()
+                 log_user_event('admin_group_unban', request, target=user.username, group=group.name)
                  messages.success(request, f"Unbanned {user.username} from {group.name}")
             
 
 
-        except Exception as e:
-            messages.error(request, str(e))
+        except Exception:
+            logger.exception("Admin user action failed")
+            messages.error(request, "Could not complete that action.")
             
     return redirect('custom_admin')
 
@@ -1045,6 +1108,7 @@ def admin_channel_action(request):
                 
                 channel.group = jail_group
                 channel.save()
+                log_user_event('admin_channel_jail', request, channel=channel.name)
                 messages.success(request, f"Channel #{channel.name} has been jailed.")
 
         except Exception as e:
@@ -1086,6 +1150,18 @@ def admin_geofence_action(request):
                         name = label
                 else:
                     lat, lon = float(lat), float(lon)
+
+                import math
+                lat, lon = float(lat), float(lon)
+                if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(radius)):
+                    messages.error(request, "Latitude, longitude and radius must be finite numbers.")
+                    return redirect('custom_admin')
+                if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+                    messages.error(request, "Latitude must be between -90 and 90, longitude between -180 and 180.")
+                    return redirect('custom_admin')
+                if radius <= 0:
+                    messages.error(request, "Radius must be greater than 0.")
+                    return redirect('custom_admin')
 
                 if not name:
                     name = f"{lat:.3f},{lon:.3f}"
@@ -1317,7 +1393,10 @@ def _valid_webhook_url(url):
         host = parts.hostname
     except ValueError:
         return False
-    return parts.scheme in ('http', 'https') and bool(host)
+    if parts.scheme not in ('http', 'https') or not host:
+        return False
+    from .webhooks import validate_webhook_url
+    return validate_webhook_url(url) is None
 
 
 @login_required
@@ -1357,6 +1436,7 @@ def admin_webhook_create(request):
         on_mention=request.POST.get('on_mention') == 'on',
         on_dm=request.POST.get('on_dm') == 'on',
     )
+    log_user_event('admin_webhook_create', request, webhook=name)
     messages.success(request, 'Outgoing webhook "' + name + '" created.')
     return redirect('custom_admin')
 
@@ -1370,6 +1450,7 @@ def admin_webhook_toggle(request, webhook_id):
     hook = get_object_or_404(OutgoingWebhook, id=webhook_id)
     hook.enabled = not hook.enabled
     hook.save(update_fields=['enabled'])
+    log_user_event('admin_webhook_toggle', request, webhook=hook.name, enabled=hook.enabled)
     messages.success(
         request,
         'Outgoing webhook "' + hook.name + '" ' + ('enabled.' if hook.enabled else 'disabled.'),
@@ -1386,5 +1467,6 @@ def admin_webhook_delete(request, webhook_id):
     hook = get_object_or_404(OutgoingWebhook, id=webhook_id)
     name = hook.name
     hook.delete()
+    log_user_event('admin_webhook_delete', request, webhook=name)
     messages.success(request, 'Outgoing webhook "' + name + '" deleted.')
     return redirect('custom_admin')

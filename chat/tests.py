@@ -139,7 +139,7 @@ class ViewTests(TestCase):
     def test_start_dm(self):
         """Test starting a direct message conversation."""
         self.client.force_login(self.user)
-        response = self.client.get(reverse('start_dm', kwargs={'user_id': self.other_user.id}))
+        response = self.client.post(reverse('start_dm', kwargs={'user_id': self.other_user.id}))
         # Should redirect to the DM channel
         self.assertEqual(response.status_code, 302)
         # Check DM was created

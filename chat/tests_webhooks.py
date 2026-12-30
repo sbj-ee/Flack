@@ -1,16 +1,17 @@
 """Outgoing webhooks (v0.6.0): matching, payload, HMAC signing, Admin UI,
 and error isolation."""
 import hashlib
+import ipaddress
+import socket
 import hmac
 import json
 import threading
-import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth.models import User
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from asgi import application
@@ -23,6 +24,35 @@ from .test_utils import PresenceTestCase, aclose
 
 SECRET = 'webhook-test-secret'  # pragma: allowlist secret
 HOOK_URL = 'https://hooks.example.com/flack'
+
+
+_dns_patcher = None
+
+
+def setUpModule():
+    """Resolve hostnames to a public address without real DNS; IP literals
+    keep their own address."""
+    global _dns_patcher
+    real = socket.getaddrinfo
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        if isinstance(host, (bytes, bytearray)):
+            host = host.decode()
+        if host is None or host == 'localhost':
+            host = '127.0.0.1'
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
+        return real(host, port, *args, **kwargs)
+
+    _dns_patcher = mock.patch('socket.getaddrinfo', side_effect=fake_getaddrinfo)
+    _dns_patcher.start()
+
+
+def tearDownModule():
+    if _dns_patcher is not None:
+        _dns_patcher.stop()
 
 
 def _client(user=None):
@@ -290,10 +320,13 @@ class _CaptureHandler(BaseHTTPRequestHandler):
 
 
 class RealDeliveryTests(PresenceTestCase):
-    """End-to-end: real urllib POST from the daemon thread to a local server."""
+    """End-to-end: real HTTP POST from the daemon thread to a local server."""
 
     def setUp(self):
         super().setUp()
+        override = override_settings(FLACK_WEBHOOK_ALLOW_PRIVATE=True)
+        override.enable()
+        self.addCleanup(override.disable)
         _CaptureHandler.received = []
         _CaptureHandler.status = 200
         self.server = HTTPServer(('127.0.0.1', 0), _CaptureHandler)
@@ -343,28 +376,37 @@ class RealDeliveryTests(PresenceTestCase):
 
 
 class DeliveryHelperTests(TestCase):
+    def setUp(self):
+        # Public DNS answer so no real network lookup happens.
+        patcher = mock.patch('chat.outbound.socket.getaddrinfo', return_value=[
+            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443)),
+        ])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_network_error_logged_not_raised(self):
-        err = urllib.error.URLError('connection refused')
-        with mock.patch('urllib.request.urlopen', side_effect=err):
+        err = ConnectionRefusedError('connection refused')
+        with mock.patch('chat.outbound._PinnedHTTPSConnection.request', side_effect=err):
             with self.assertLogs('chat.webhooks', level='WARNING'):
                 self.assertFalse(webhooks._deliver_webhook(HOOK_URL, b'{}', {}))
 
     def test_timeout_logged_not_raised(self):
-        with mock.patch('urllib.request.urlopen', side_effect=TimeoutError('timed out')):
+        with mock.patch('chat.outbound._PinnedHTTPSConnection.request', side_effect=TimeoutError('timed out')):
             with self.assertLogs('chat.webhooks', level='WARNING'):
                 self.assertFalse(webhooks._deliver_webhook(HOOK_URL, b'{}', {}))
 
     def test_unexpected_exception_logged_not_raised(self):
-        with mock.patch('urllib.request.urlopen', side_effect=ValueError('bad')):
+        with mock.patch('chat.outbound._PinnedHTTPSConnection.request', side_effect=ValueError('bad')):
             with self.assertLogs('chat.webhooks', level='WARNING'):
                 self.assertFalse(webhooks._deliver_webhook('not a url', b'{}', {}))
 
     def test_default_timeout_is_5_seconds(self):
         resp = mock.MagicMock()
-        resp.__enter__.return_value.status = 200
-        with mock.patch('urllib.request.urlopen', return_value=resp) as u:
+        resp.status = 200
+        with mock.patch('chat.outbound._PinnedHTTPSConnection') as conn:
+            conn.return_value.getresponse.return_value = resp
             self.assertTrue(webhooks._deliver_webhook(HOOK_URL, b'{}', {}))
-        self.assertEqual(u.call_args.kwargs['timeout'], 5)
+        self.assertEqual(conn.call_args.args[3], 5)
 
     def test_delivery_runs_in_daemon_thread(self):
         seen = {}
@@ -456,6 +498,20 @@ class AsyncNotifyTests(WebhookTestBase):
 
 class AdminUITests(TestCase):
     def setUp(self):
+        # Resolve hostnames to a public address without real DNS; IP literals
+        # keep their own address.
+        real = socket.getaddrinfo
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            try:
+                ipaddress.ip_address(host)
+            except ValueError:
+                return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
+            return real(host, port, *args, **kwargs)
+
+        patcher = mock.patch('chat.outbound.socket.getaddrinfo', side_effect=fake_getaddrinfo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.admin = User.objects.create_superuser('admin', 'admin@example.com', 'pw')
         self.member = User.objects.create_user('alice', password='pw')
 

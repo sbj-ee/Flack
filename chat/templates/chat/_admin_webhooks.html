@@ -23,7 +23,7 @@
                 <form method="post" action="{% url 'admin_webhook_toggle' hook.id %}">{% csrf_token %}
                     <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer;">{% if hook.enabled %}Disable{% else %}Enable{% endif %}</button>
                 </form>
-                <form method="post" action="{% url 'admin_webhook_delete' hook.id %}" onsubmit="return confirm('Delete this webhook?');">{% csrf_token %}
+                <form method="post" action="{% url 'admin_webhook_delete' hook.id %}" data-confirm="Delete this webhook?">{% csrf_token %}
                     <button type="submit" style="padding:4px 8px; font-size:0.8em; border:none; border-radius:4px; cursor:pointer; background:var(--danger-color); color:#fff;">Delete</button>
                 </form>
             </span>

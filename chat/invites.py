@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .models import InviteToken
+from .events import log_user_event
 
 EXPIRY_PRESETS = [
     (24, '24 hours'),
@@ -85,6 +86,7 @@ def admin_invite_create(request):
         expires_at=timezone.now() + timedelta(hours=hours),
     )
     invite_url = request.build_absolute_uri(reverse('invite_landing', args=[raw_token]))
+    log_user_event('admin_invite_create', request, invite_id=invite.pk, label=label)
 
     from .invite_qr import branded_qr_data_uri
     # Render directly (no redirect) so the raw link is shown exactly once and
@@ -115,6 +117,7 @@ def admin_invite_revoke(request, invite_id):
     elif invite.status == 'Active':
         InviteToken.objects.filter(pk=invite.pk, revoked_at__isnull=True, used_at__isnull=True).update(
             revoked_at=timezone.now())
+        log_user_event('admin_invite_revoke', request, invite_id=invite.pk)
         messages.success(request, f'Invite #{invite.pk} revoked.')
     else:
         messages.error(request, f'Invite #{invite.pk} is {invite.status.lower()} and cannot be revoked.')

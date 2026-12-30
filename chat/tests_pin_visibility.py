@@ -24,10 +24,10 @@ class PinButtonVisibilityTests(TestCase):
 
     def test_moderator_sees_pin_button(self):
         html = self._render(self.mod)
-        self.assertIn('onclick="togglePin(', html)
-        self.assertIn('window.isMod = true', html)
+        self.assertIn('data-action="pin"', html)
+        self.assertIn('data-is-mod="true"', html)
 
     def test_non_mod_has_no_pin_button(self):
         html = self._render(self.member)
-        self.assertNotIn('onclick="togglePin(', html)
-        self.assertIn('window.isMod = false', html)
+        self.assertNotIn('data-action="pin"', html)
+        self.assertIn('data-is-mod="false"', html)
