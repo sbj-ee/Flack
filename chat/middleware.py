@@ -119,4 +119,45 @@ class SecurityHeadersMiddleware:
             response['Content-Security-Policy'] = policy
         if 'X-Content-Type-Options' not in response:
             response['X-Content-Type-Options'] = 'nosniff'
+        permissions = getattr(settings, 'PERMISSIONS_POLICY', '')
+        if permissions and 'Permissions-Policy' not in response:
+            response['Permissions-Policy'] = permissions
         return response
+
+
+class InvitePrivacyMiddleware:
+    """Prevent caching and cross-site referrers for responses involving an invite link.
+
+    Runs before the age gate so it also covers the age-gate redirect and page,
+    which carry the original registration URL in their next parameter.
+    """
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if self._has_invite(request):
+            response['Cache-Control'] = 'no-store, private'
+            response['Referrer-Policy'] = 'same-origin'
+        return response
+
+    @staticmethod
+    def _has_invite(request):
+        from urllib.parse import parse_qs, urlsplit
+
+        path = request.path
+        if path.startswith('/invite/'):
+            return True
+        try:
+            if path == reverse('register'):
+                return bool(request.GET.get('invite') or (
+                    request.method == 'POST' and request.POST.get('invite')))
+            if path == reverse('age_gate'):
+                target = request.GET.get('next') or (
+                    request.POST.get('next') if request.method == 'POST' else ''
+                ) or ''
+                parts = urlsplit(target)
+                return bool(parts.path == reverse('register') and parse_qs(parts.query).get('invite'))
+        except Exception:
+            return path == reverse('register')
+        return False

@@ -17,6 +17,8 @@ import ipaddress
 import logging
 import math
 import os
+import threading
+import time
 
 from django.conf import settings
 
@@ -115,14 +117,18 @@ def resolve_coords(ip):
     reader = get_reader()
     if reader is None:
         return None
-    try:
-        resp = reader.city(ip)
-    except Exception:
-        return None
-    lat, lon = resp.location.latitude, resp.location.longitude
-    if lat is None or lon is None:
-        return None
-    return (lat, lon)
+
+    def lookup():
+        try:
+            resp = reader.city(ip)
+        except Exception:
+            return None
+        lat, lon = resp.location.latitude, resp.location.longitude
+        if lat is None or lon is None:
+            return None
+        return (lat, lon)
+
+    return _cached(('coords', str(ip)), lookup)
 
 
 # --------------------------------------------------------------------------- #
@@ -133,20 +139,82 @@ def _is_lan(addr):
     return addr.is_loopback or addr.is_private or addr.is_link_local
 
 
-def _in_allowlist(addr):
+# Short-lived per-process cache. Model saves and deletes clear this process's
+# cache immediately; other worker processes pick up changes when the TTL expires.
+GEOFENCE_CACHE_TTL = 15  # seconds
+GEOFENCE_COORDS_CACHE_MAX = 2048
+
+_cache_lock = threading.RLock()
+_cache = {}
+_cache_generation = 0
+
+
+def clear_cache():
+    global _cache_generation
+    with _cache_lock:
+        _cache.clear()
+        _cache_generation += 1
+
+
+def _cached(key, loader):
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit is not None and now < hit[0]:
+            return hit[1]
+        generation = _cache_generation
+    value = loader()
+    with _cache_lock:
+        # Don't store a value read before a concurrent invalidation.
+        if generation == _cache_generation:
+            if len(_cache) >= GEOFENCE_COORDS_CACHE_MAX:
+                now = time.monotonic()
+                expired = [k for k, (expires, _) in _cache.items() if expires <= now]
+                for k in expired:
+                    del _cache[k]
+                if len(_cache) >= GEOFENCE_COORDS_CACHE_MAX:
+                    _cache.clear()
+            _cache[key] = (time.monotonic() + GEOFENCE_CACHE_TTL, value)
+    return value
+
+
+def _geofence_changed(sender, **kwargs):
+    from django.db import transaction
+    clear_cache()
+    # Clear again after commit in case another request cached the old rows
+    # before the editing transaction committed.
+    transaction.on_commit(clear_cache)
+
+
+def connect_cache_signals():
+    from django.db.models.signals import post_delete, post_migrate, post_save
+    from .models import GeofenceAllowlist, GeofenceRule
+    for model in (GeofenceRule, GeofenceAllowlist):
+        post_save.connect(_geofence_changed, sender=model, dispatch_uid=f'geofence-save-{model.__name__}')
+        post_delete.connect(_geofence_changed, sender=model, dispatch_uid=f'geofence-delete-{model.__name__}')
+    post_migrate.connect(
+        lambda **kwargs: clear_cache(), weak=False, dispatch_uid='geofence-post-migrate',
+    )
+
+
+def _load_allowlist():
     from .models import GeofenceAllowlist
-    for entry in GeofenceAllowlist.objects.all():
+    networks = []
+    for cidr in GeofenceAllowlist.objects.values_list('cidr', flat=True):
         try:
-            if addr in ipaddress.ip_network(entry.cidr, strict=False):
-                return True
+            networks.append(ipaddress.ip_network(cidr, strict=False))
         except ValueError:
-            logger.warning("Invalid geofence allowlist CIDR: %s", entry.cidr)
-    return False
+            logger.warning("Invalid geofence allowlist CIDR: %s", cidr)
+    return networks
+
+
+def _in_allowlist(addr):
+    return any(addr in network for network in _cached('allowlist', _load_allowlist))
 
 
 def _enabled_rules():
     from .models import GeofenceRule
-    return list(GeofenceRule.objects.filter(enabled=True))
+    return list(_cached('rules', lambda: tuple(GeofenceRule.objects.filter(enabled=True))))
 
 
 def is_ip_allowed(ip):

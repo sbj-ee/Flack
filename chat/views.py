@@ -338,6 +338,7 @@ def age_gate(request):
                 AGE_GATE_COOKIE, '1',
                 max_age=AGE_GATE_MAX_AGE,
                 httponly=True,
+                secure=not settings.DEBUG,
                 samesite='Lax',
             )
             return response

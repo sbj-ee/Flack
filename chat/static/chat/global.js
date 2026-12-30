@@ -308,6 +308,24 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 })();
 
+// Only navigate to notification links on this site.
+function flackNotificationLink(data) {
+    function sameOrigin(value) {
+        if (typeof value !== 'string' || !value) return null;
+        try {
+            const url = new URL(value, window.location.href);
+            if ((url.protocol === 'http:' || url.protocol === 'https:') &&
+                url.origin === window.location.origin && !url.username && !url.password) {
+                return url.href;
+            }
+        } catch (e) { /* ignore invalid URL */ }
+        return null;
+    }
+    const fallback = '/chat/' + encodeURIComponent(data.channel_id) +
+        '/#message-' + encodeURIComponent(data.message_id);
+    return sameOrigin(data.link) || sameOrigin(fallback) || new URL('/', window.location.href).href;
+}
+
 // Escape text for safe insertion into innerHTML (toasts).
 function escapeHtml(s) {
     const div = document.createElement('div');
@@ -377,7 +395,7 @@ function escapeHtml(s) {
 
         if (window.flackNotify) window.flackNotify.notify();
 
-        const link = data.link || ('/chat/' + data.channel_id + '/#message-' + data.message_id);
+        const link = flackNotificationLink(data);
         const text = describe(data);
 
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
@@ -553,7 +571,7 @@ function showGlobalToast(data) {
     // Sound + tab-title unread badge.
     window.flackNotify.notify();
 
-    const link = data.link || `/chat/${data.channel_id}/#message-${data.message_id}`;
+    const link = flackNotificationLink(data);
 
     // Check permission for desktop notif
     if (document.hidden && "Notification" in window && Notification.permission === "granted") {

@@ -154,8 +154,10 @@ library, so SQLite installs gain no new dependency.
    DATABASE_URL=mysql://flack:replace-with-a-strong-password@db.example.com:3306/flack?ssl-mode=VERIFY_IDENTITY&ssl_ca=/etc/flack/db-ca.pem  # pragma: allowlist secret
    ```
 
-   `ssl-mode=REQUIRED` encrypts without checking the server certificate;
-   `VERIFY_IDENTITY` also checks the certificate and host name.
+   We recommend `ssl-mode=VERIFY_IDENTITY` together with `ssl_ca` whenever Flack
+   connects to MySQL/MariaDB over the network. It encrypts the connection and verifies
+   both the server certificate and the host name. `ssl-mode=REQUIRED` only encrypts
+   the connection and does not check the server certificate.
 
 4. Create the schema and restart:
 
