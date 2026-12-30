@@ -281,3 +281,7 @@ FLACK_VAPID_SUBJECT = os.environ.get('FLACK_VAPID_SUBJECT', '').strip() or 'mail
 # WebSocket delivery. FLACK_PUSH_SYNC sends inline (used by tests).
 FLACK_PUSH_MAX_WORKERS = int(os.environ.get('FLACK_PUSH_MAX_WORKERS', '4'))
 FLACK_PUSH_SYNC = _env_bool('FLACK_PUSH_SYNC', False)
+
+# Outgoing webhooks: allow targets on private or loopback addresses (for a
+# receiver on the same LAN). Link-local addresses stay blocked. Off by default.
+FLACK_WEBHOOK_ALLOW_PRIVATE = _env_bool('FLACK_WEBHOOK_ALLOW_PRIVATE', False)

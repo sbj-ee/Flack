@@ -23,8 +23,6 @@ import json
 import logging
 import re
 import threading
-import urllib.error
-import urllib.request
 from datetime import timezone as dt_timezone
 
 from django.utils import timezone
@@ -119,21 +117,44 @@ def build_headers(secret, raw_body):
     return headers
 
 
+def webhooks_allow_private():
+    """Opt-in (FLACK_WEBHOOK_ALLOW_PRIVATE) for webhook targets on private or
+    loopback addresses, e.g. a receiver on the same LAN. Off by default."""
+    from django.conf import settings
+    return bool(getattr(settings, 'FLACK_WEBHOOK_ALLOW_PRIVATE', False))
+
+
+def validate_webhook_url(url):
+    """Return an error string, or None if url may receive webhook deliveries:
+    http(s), port 80/443, and a host that resolves only to public addresses
+    (unless FLACK_WEBHOOK_ALLOW_PRIVATE is set)."""
+    from .outbound import check_url
+    return check_url(url, allow_private=webhooks_allow_private())
+
+
 def _deliver_webhook(url, raw_body, headers, timeout=DELIVERY_TIMEOUT_SECONDS):
-    """POST raw_body to url. Never raises; returns True on 2xx."""
+    """POST raw_body to url. Never raises; returns True on 2xx.
+
+    The target is re-validated (scheme, port, resolved addresses) at delivery
+    time and the connection is pinned to the validated address. Redirects are
+    not followed, so a 3xx response counts as a failed delivery.
+    """
+    from .outbound import UnsafeURL, request
     try:
-        req = urllib.request.Request(url, data=raw_body, headers=headers, method='POST')
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            status = getattr(resp, 'status', 200)
-            if status >= 300:
-                logger.warning('Outgoing webhook %s returned HTTP %s', url, status)
-                return False
-            return True
-    except urllib.error.HTTPError as exc:
-        logger.warning('Outgoing webhook %s returned HTTP %s', url, exc.code)
-    except Exception as exc:  # URLError, timeout, OSError, bad URL, ...
+        status, _, _ = request(
+            'POST', url, allow_private=webhooks_allow_private(), timeout=timeout,
+            body=raw_body, headers=headers, follow_redirects=False,
+        )
+    except UnsafeURL as exc:
+        logger.warning('Outgoing webhook %s refused: %s', url, exc)
+        return False
+    except Exception as exc:  # timeout, OSError, bad URL, TLS error, ...
         logger.warning('Outgoing webhook %s delivery failed: %s', url, exc.__class__.__name__)
-    return False
+        return False
+    if not 200 <= status < 300:
+        logger.warning('Outgoing webhook %s returned HTTP %s', url, status)
+        return False
+    return True
 
 
 def _deliver_many(deliveries):

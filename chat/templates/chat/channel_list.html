@@ -152,11 +152,13 @@
     <ul id="contact-list">
         {% for c in contacts %}
         <li class="nav-item" data-name="{{ c.contact_user.username|lower }}" style="display: flex; justify-content: space-between; align-items: center;">
-            <a href="{% url 'start_dm' c.contact_user.id %}" style="display: flex; align-items: center; gap: 8px; flex: 1;">
+            <form method="post" action="{% url 'start_dm' c.contact_user.id %}" style="margin: 0; flex: 1; display: flex;">{% csrf_token %}
+            <button type="submit" class="dm-start-button" style="display: flex; align-items: center; gap: 8px; flex: 1; background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0;">
                 <span data-user-id="{{ c.contact_user.id }}"
                     class="presence-dot {% if c.contact_user|is_online %}status-online{% else %}status-offline{% endif %}"></span>
                 <span class="user-hover" data-user-id="{{ c.contact_user.id }}">{{ c.contact_user.username }}</span>
-            </a>
+            </button>
+            </form>
             <form method="post" action="{% url 'toggle_contact' c.contact_user.id %}" style="margin: 0;">
                 {% csrf_token %}
                 <button type="submit" style="background: none; border: none; color: var(--warning-color); cursor: pointer; padding: 5px;" title="Remove from contacts">★</button>
@@ -182,8 +184,9 @@
         <div style="max-height: 300px; overflow-y: auto;">
             {% for u in users %}
             <div class="dm-user-row" data-username="{{ u.username|lower }}">
-            <a href="{% url 'start_dm' u.id %}"
-                style="display:block; padding: 10px; color:white;">
+            <form method="post" action="{% url 'start_dm' u.id %}" style="margin: 0;">{% csrf_token %}
+            <button type="submit" class="dm-start-button"
+                style="display:block; width:100%; padding: 10px; color:white; background:none; border:none; font:inherit; text-align:left; cursor:pointer;">
                 <div style="display:flex; gap:10px; align-items:center;">
                     <div style="position: relative;">
                         {% if u.status.avatar %}
@@ -206,7 +209,8 @@
                     </div>
                     {{ u.username }}
                 </div>
-            </a>
+            </button>
+            </form>
             <form method="post" action="{% url 'toggle_contact' u.id %}" style="margin:0; line-height:0;">
                 {% csrf_token %}
                 <button type="submit"

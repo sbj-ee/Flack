@@ -217,6 +217,8 @@ class GlobalPresenceConsumer(BasePresenceConsumer):
             data = json.loads(text_data)
         except (ValueError, TypeError):
             return
+        if not isinstance(data, dict):
+            return
         if data.get('command') == 'heartbeat':
             await self.refresh_heartbeat()
         elif data.get('command') == 'presence_sync':
@@ -255,6 +257,17 @@ class GlobalPresenceConsumer(BasePresenceConsumer):
             'created_by_id': event.get('created_by_id'),
             'is_dm': event.get('is_dm', False)
         }))
+
+
+def _message_id(value):
+    """Coerce a client-supplied message id to int, or None if invalid."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
 
 
 class ChatConsumer(BasePresenceConsumer):
@@ -318,7 +331,12 @@ class ChatConsumer(BasePresenceConsumer):
         await self.update_user_status(self.user.id, 'offline')
 
     async def receive(self, text_data):
-        data = json.loads(text_data)
+        try:
+            data = json.loads(text_data)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(data, dict):
+            return
         command = data.get('command') # Expect 'new_message', 'edit_message', 'delete_message', 'add_reaction', 'remove_reaction'
 
         # Keep-alive: refresh presence liveness so the reaper doesn't expire us.
@@ -347,8 +365,10 @@ class ChatConsumer(BasePresenceConsumer):
             return
 
         if command == 'new_message':
-            message_content = data['message']
-            parent_id = data.get('parent_id')
+            message_content = data.get('message')
+            if not isinstance(message_content, str):
+                return
+            parent_id = _message_id(data.get('parent_id'))
 
             # Reject oversized messages and throttle spammers before doing work.
             if len(message_content or '') > limits.MAX_MESSAGE_LENGTH:
@@ -438,8 +458,10 @@ class ChatConsumer(BasePresenceConsumer):
                 logger.exception("Error processing new_message: %s", e)
 
         elif command == 'edit_message':
-            msg_id = data['message_id']
-            new_content = data['message']
+            msg_id = _message_id(data.get('message_id'))
+            new_content = data.get('message')
+            if msg_id is None or not isinstance(new_content, str):
+                return
             if len(new_content or '') > limits.MAX_MESSAGE_LENGTH:
                 await self.send(text_data=json.dumps({
                     'type': 'error',
@@ -461,7 +483,9 @@ class ChatConsumer(BasePresenceConsumer):
                 )
         
         elif command == 'delete_message':
-            msg_id = data['message_id']
+            msg_id = _message_id(data.get('message_id'))
+            if msg_id is None:
+                return
             deleted_id, parent_id = await self.delete_message(msg_id, user)
             
             if deleted_id:
@@ -476,8 +500,12 @@ class ChatConsumer(BasePresenceConsumer):
 
 
         elif command == 'add_reaction':
-            msg_id = data['message_id']
-            emoji = data['emoji']
+            msg_id = _message_id(data.get('message_id'))
+            if msg_id is None:
+                return
+            emoji = data.get('emoji')
+            if not isinstance(emoji, str):
+                return
             reaction = await self.add_reaction(msg_id, user, emoji)
             
             if reaction:
@@ -494,7 +522,9 @@ class ChatConsumer(BasePresenceConsumer):
                 )
 
         elif command == 'pin_message':
-            msg_id = data['message_id']
+            msg_id = _message_id(data.get('message_id'))
+            if msg_id is None:
+                return
             msg = await self.toggle_pin_message(msg_id, user)
             if msg:
                 await self.channel_layer.group_send(
@@ -507,7 +537,9 @@ class ChatConsumer(BasePresenceConsumer):
                 )
 
         elif command == 'toggle_bookmark':
-            msg_id = data['message_id']
+            msg_id = _message_id(data.get('message_id'))
+            if msg_id is None:
+                return
             is_bookmarked = await self.toggle_bookmark(msg_id, user)
             # Send response only to the user who toggled (bookmarks are private)
             await self.send(text_data=json.dumps({
@@ -527,8 +559,12 @@ class ChatConsumer(BasePresenceConsumer):
             )
 
         elif command == 'remove_reaction':
-            msg_id = data['message_id']
-            emoji = data['emoji']
+            msg_id = _message_id(data.get('message_id'))
+            if msg_id is None:
+                return
+            emoji = data.get('emoji')
+            if not isinstance(emoji, str):
+                return
             removed = await self.remove_reaction(msg_id, user, emoji)
             
             if removed:
@@ -555,7 +591,11 @@ class ChatConsumer(BasePresenceConsumer):
             try:
                 # Parent must live in this same channel.
                 parent = Message.objects.get(id=parent_id, channel_id=channel_id)
-            except Message.DoesNotExist:
+                # Threads are one level deep: replying to a reply attaches to
+                # the top-level parent (same as /api/v1).
+                if parent.parent_id is not None:
+                    parent = parent.parent
+            except (Message.DoesNotExist, ValueError, TypeError):
                 pass
         
         msg = Message.objects.create(channel=channel, user=user, content=message, parent=parent)

@@ -133,6 +133,16 @@ def send_push(sub_id, subscription_info, payload):
     from django.utils import timezone
     from .models import PushSubscription
 
+    # Re-check stored endpoints before connecting, so rows saved before the
+    # push-service allowlist (or pointing at an internal address now) are
+    # never contacted.
+    from .pwa import validate_endpoint
+    endpoint = (subscription_info or {}).get('endpoint')
+    error = validate_endpoint(endpoint)
+    if error:
+        logger.warning("Skipping Web Push to subscription %s: %s", sub_id, error)
+        return False
+
     try:
         from pywebpush import WebPushException, webpush
     except ImportError:  # pragma: no cover - dependency missing
