@@ -126,7 +126,7 @@ class RenderedTimeElementTests(TestCase):
         self.assertIn('data-user-timezone="America/Denver"', html)
         self.assertIn('chat/global.js?v=16', html)
         room = _client(self.alice).get(reverse('chat_room', args=[self.general.id])).content.decode()
-        self.assertIn('chat/chat.js?v=34', room)
+        self.assertIn('chat/chat.js?v=35', room)
 
     def test_version_is_0_4_0(self):
         with open(os.path.join(settings.BASE_DIR, 'VERSION')) as fh:

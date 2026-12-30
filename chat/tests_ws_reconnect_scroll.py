@@ -53,8 +53,8 @@ class TemplateAndCacheBusterTests(PresenceTestCase):
             html = self._room(ch)
             self.assertIn('chat/reconnect.js?v=1', html)
             self.assertIn('chat/scroll.js?v=1', html)
-            self.assertIn('chat/chat.js?v=34', html)
-            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=34'))
+            self.assertIn('chat/chat.js?v=35', html)
+            self.assertLess(html.index('chat/scroll.js'), html.index('chat/chat.js?v=35'))
 
     def test_room_wraps_chat_log_for_jump_button(self):
         html = self._room(self.channel)

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('chat', '0032_apitoken'),
+        ('chat', '0034_reset_invalid_avatar_presets'),
     ]
 
     operations = [

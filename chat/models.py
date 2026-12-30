@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User, Group
 
 # US states + DC, stored as 2-letter codes. Used for registration city/state.
@@ -73,6 +74,14 @@ class GroupBan(models.Model):
         return f"{self.user.username} banned from {self.group.name}"
 
 class UserStatus(models.Model):
+    AVATAR_PRESET_CHOICES = [
+        ('alien_blue', 'Blue alien'),
+        ('alien_green', 'Green alien'),
+        ('alien_orange', 'Orange alien'),
+        ('alien_pink', 'Pink alien'),
+        ('alien_purple', 'Purple alien'),
+    ]
+
     THEME_CHOICES = [
         ('agua', 'Agua'),
         ('groovy', 'Groovy'),
@@ -109,7 +118,7 @@ class UserStatus(models.Model):
         help_text="Allow this user to connect from any location, bypassing the geofence.",
     )
     avatar = models.ImageField(upload_to='avatars/', null=True, blank=True)
-    avatar_preset = models.CharField(max_length=50, blank=True, null=True, help_text="Name of pixel art preset, e.g. 'alien_green'")
+    avatar_preset = models.CharField(max_length=50, blank=True, null=True, choices=AVATAR_PRESET_CHOICES, help_text="Name of pixel art preset, e.g. 'alien_green'")
     status_message = models.CharField(max_length=100, blank=True, null=True)
     status_emoji = models.CharField(max_length=10, blank=True, null=True)
     do_not_disturb = models.BooleanField(
@@ -122,6 +131,14 @@ class UserStatus(models.Model):
         default='',
         help_text="IANA timezone (e.g. America/Chicago) used to display message times. Blank = server local.",
     )
+
+    def save(self, *args, **kwargs):
+        update_fields = kwargs.get('update_fields')
+        if update_fields is None or 'avatar_preset' in update_fields:
+            allowed = [value for value, _ in self.AVATAR_PRESET_CHOICES]
+            if self.avatar_preset not in (None, '') and self.avatar_preset not in allowed:
+                raise ValidationError({'avatar_preset': 'Select a valid avatar preset.'})
+        return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.user.username} is {'online' if self.is_online else 'offline'}"

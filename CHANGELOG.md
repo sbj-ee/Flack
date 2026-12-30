@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The version lives in th
 
 ### Added
 
-- Optional expiration for personal API tokens (migration `chat/migrations/0033_apitoken_expires_at.py`).
+- Optional expiration for personal API tokens (migration `chat/migrations/0035_apitoken_expires_at.py`).
   Existing tokens and tokens created without an expiration do not expire.
 - Rate limit of 120 reads per minute for `/api/v1/`, with a `Retry-After` header.
 - Short-lived cache for geofence rules, allowlist entries, and location lookups,
@@ -32,6 +32,25 @@ All notable changes to this project are documented here. The version lives in th
 - Responses involving invite links are not cached and do not send referrers to other sites.
 - Notification links navigate only to pages on the same site.
 - Documentation recommends `ssl-mode=VERIFY_IDENTITY` for remote MySQL/MariaDB connections.
+
+## 0.7.1
+
+### Security
+
+- Validate reaction emoji on the server against the bundled emoji picker data;
+  render reactions as text and use a delegated click listener.
+- Restrict avatar presets to the five built-in choices in the model, profile form,
+  and user information endpoint; reset invalid stored presets to the default
+  (migration `chat/migrations/0034_reset_invalid_avatar_presets.py`).
+- Build user profile hover cards with DOM APIs.
+
+### Fixed
+
+- Render the chat room's superuser flag as a boolean.
+- Restore loading of the API tokens page script and its Copy button.
+- URL-encode the search query in admin dashboard pagination links.
+- Notify group members when a group-restricted channel is deleted.
+- Match mention usernames literally, including punctuation.
 
 ## 0.7.0
 

@@ -12,6 +12,7 @@ import time
 from .utils import extract_urls, fetch_opengraph_data
 from . import commands
 from . import limits
+from .reaction_validation import is_valid_reaction_emoji
 
 import redis.asyncio as aioredis
 from django.conf import settings
@@ -490,7 +491,13 @@ class ChatConsumer(BasePresenceConsumer):
 
         elif command == 'add_reaction':
             msg_id = data['message_id']
-            emoji = data['emoji']
+            emoji = data.get('emoji')
+            if not is_valid_reaction_emoji(emoji):
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'error': 'Invalid reaction emoji.',
+                }))
+                return
             reaction = await self.add_reaction(msg_id, user, emoji)
             
             if reaction:
@@ -541,7 +548,9 @@ class ChatConsumer(BasePresenceConsumer):
 
         elif command == 'remove_reaction':
             msg_id = data['message_id']
-            emoji = data['emoji']
+            emoji = data.get('emoji')
+            if not isinstance(emoji, str):
+                return
             removed = await self.remove_reaction(msg_id, user, emoji)
             
             if removed:
@@ -691,6 +700,8 @@ class ChatConsumer(BasePresenceConsumer):
 
     @database_sync_to_async
     def add_reaction(self, msg_id, user, emoji):
+        if not is_valid_reaction_emoji(emoji):
+            return False
         try:
             msg = Message.objects.get(id=msg_id, channel_id=self.channel_id)
             # Use get_or_create to avoid duplicates if unique constraint exists

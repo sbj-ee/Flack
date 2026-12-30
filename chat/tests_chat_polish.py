@@ -99,7 +99,7 @@ class ChatRoomMarkupTests(PolishFixture):
 
     def test_external_js_hooks_and_no_new_inline_handlers(self):
         html = self.room()
-        self.assertIn('chat/chat.js?v=34', html)
+        self.assertIn('chat/chat.js?v=35', html)
         self.assertIn('chat/style.css?v=28', html)
         js = _read('chat', 'static', 'chat', 'chat.js')
         for hook in ('window.stageAttachment', "getElementById('drop-overlay')",

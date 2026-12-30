@@ -36,7 +36,8 @@ function renderMarkdown(text) {
 
 function checkMentions(messageContent, messageElement) {
     if (!messageContent || !window.currentUser) return;
-    const mentionRegex = new RegExp(`@${window.currentUser}\\b`, 'i');
+    const escapedUser = String(window.currentUser).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mentionRegex = new RegExp('@' + escapedUser + '\\b', 'i');
     if (mentionRegex.test(messageContent)) {
         messageElement.classList.add('mentioned-message');
     }
@@ -745,7 +746,8 @@ window.removeReaction = function (msgId, emoji) {
 };
 
 window.handleReactionClick = function (msgId, emoji) {
-    const badge = document.querySelector(`#reactions-${msgId} span[data-emoji="${emoji}"]`);
+    const container = document.getElementById('reactions-' + msgId);
+    const badge = container && Array.from(container.children).find(el => el.dataset.emoji === emoji);
     if (badge && badge.classList.contains('user-reacted')) {
         window.removeReaction(msgId, emoji);
     } else {
@@ -776,8 +778,10 @@ window.updateReactionUI = function (msgId, emoji, action, userId) {
             badge.style.cssText = "background: rgba(255,255,255,0.1); border-radius: 12px; padding: 2px 6px; font-size: 0.8em; cursor: pointer; border: 1px solid transparent; display: flex; align-items: center; gap: 4px;";
             if (isCurrentUser) badge.style.borderColor = "var(--primary-color)";
 
-            badge.innerHTML = `${emoji} <span class="count">1</span>`;
-            badge.onclick = () => window.handleReactionClick(msgId, emoji);
+            const countSpan = document.createElement('span');
+            countSpan.className = 'count';
+            countSpan.textContent = '1';
+            badge.replaceChildren(document.createTextNode(String(emoji)), countSpan);
             container.appendChild(badge);
         }
     } else if (action === 'remove') {
@@ -802,6 +806,23 @@ if (window.chatJsLoaded) {
     console.warn("chat.js loaded twice, skipping.");
 } else {
     window.chatJsLoaded = true;
+
+    document.addEventListener('click', function (event) {
+        const target = event.target;
+        if (!target || typeof target.closest !== 'function') return;
+        const badge = target.closest('.reactions-container .reaction-badge');
+        if (!badge || badge.dataset.emoji === undefined) return;
+        const container = badge.closest('.reactions-container');
+        const match = /^reactions-([0-9]+)$/.exec(container.id);
+        if (!match) return;
+        const msgId = Number(match[1]);
+        const emoji = badge.dataset.emoji;
+        if (badge.classList.contains('user-reacted')) {
+            window.removeReaction(msgId, emoji);
+        } else {
+            window.addReaction(msgId, emoji);
+        }
+    });
 
     // Chat-room socket with auto-reconnect (reconnect.js): capped exponential
     // backoff + jitter, no retry after auth close / logout / navigation away,

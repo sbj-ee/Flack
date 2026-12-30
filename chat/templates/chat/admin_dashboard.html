@@ -202,9 +202,9 @@
             <div class="pagination"
                 style="margin-top: 20px; text-align: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; align-items: center;">
                 {% if users.has_previous %}
-                <a href="?page=1&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}" class="btn-secondary"
+                <a href="?page=1&per_page={{ per_page }}{% if query %}&q={{ query|urlencode }}{% endif %}" class="btn-secondary"
                     style="padding: 5px 10px; font-size: 0.9em;" title="First page">&laquo;</a>
-                <a href="?page={{ users.previous_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                <a href="?page={{ users.previous_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query|urlencode }}{% endif %}"
                     class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Previous page">Prev</a>
                 {% endif %}
 
@@ -215,15 +215,15 @@
                 <span class="btn-secondary" aria-current="page"
                     style="padding: 5px 12px; font-size: 0.9em; background: var(--primary-color); color: #fff; border-color: var(--primary-color); cursor: default;">{{ p }}</span>
                 {% else %}
-                <a href="?page={{ p }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}" class="btn-secondary"
+                <a href="?page={{ p }}&per_page={{ per_page }}{% if query %}&q={{ query|urlencode }}{% endif %}" class="btn-secondary"
                     style="padding: 5px 12px; font-size: 0.9em;">{{ p }}</a>
                 {% endif %}
                 {% endfor %}
 
                 {% if users.has_next %}
-                <a href="?page={{ users.next_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                <a href="?page={{ users.next_page_number }}&per_page={{ per_page }}{% if query %}&q={{ query|urlencode }}{% endif %}"
                     class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Next page">Next</a>
-                <a href="?page={{ users.paginator.num_pages }}&per_page={{ per_page }}{% if query %}&q={{ query }}{% endif %}"
+                <a href="?page={{ users.paginator.num_pages }}&per_page={{ per_page }}{% if query %}&q={{ query|urlencode }}{% endif %}"
                     class="btn-secondary" style="padding: 5px 10px; font-size: 0.9em;" title="Last page">&raquo;</a>
                 {% endif %}
             </div>

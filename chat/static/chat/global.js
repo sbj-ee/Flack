@@ -745,33 +745,48 @@ function showToast(title, message, bgColor) {
         return card;
     }
 
-    function roleBadge(d) {
-        if (d.is_superuser) return '<span class="badge badge-admin">ADMIN</span>';
-        if (d.is_staff) return '<span class="badge badge-mod">MOD</span>';
-        return '';
-    }
-
     function render(d) {
-        const avatar = d.avatar_url
-            ? `<img class="user-hovercard-avatar" src="${d.avatar_url}" alt="">`
-            : `<div class="user-hovercard-avatar">${escapeHtml(d.initial || '?')}</div>`;
-        const statusMsg = d.status_message
-            ? `<div class="user-hovercard-row">${d.status_emoji ? escapeHtml(d.status_emoji) + ' ' : ''}${escapeHtml(d.status_message)}</div>`
-            : '';
-        return `
-            <div class="user-hovercard-head">
-                ${avatar}
-                <div>
-                    <div class="user-hovercard-name">${escapeHtml(d.username)} ${roleBadge(d)}</div>
-                    <div class="user-hovercard-row" style="margin-top:2px;">
-                        <span class="presence-dot ${d.online ? 'status-online' : 'status-offline'}"></span>
-                        ${d.online ? 'Online' : 'Offline'}
-                    </div>
-                </div>
-            </div>
-            ${statusMsg}
-            <div class="user-hovercard-row">Member since ${escapeHtml(d.member_since || '')}</div>
-        `;
+        const el = (tag, className, text) => {
+            const node = document.createElement(tag);
+            if (className) node.className = className;
+            if (text !== undefined && text !== null) node.textContent = String(text);
+            return node;
+        };
+        const fragment = document.createDocumentFragment();
+        const head = el('div', 'user-hovercard-head');
+        let avatar;
+        if (d.avatar_url) {
+            avatar = el('img', 'user-hovercard-avatar');
+            avatar.setAttribute('src', String(d.avatar_url));
+            avatar.setAttribute('alt', '');
+        } else {
+            avatar = el('div', 'user-hovercard-avatar', d.initial || '?');
+        }
+
+        const details = el('div');
+        const name = el('div', 'user-hovercard-name', (d.username || '') + ' ');
+        if (d.is_superuser || d.is_staff) {
+            name.appendChild(d.is_superuser
+                ? el('span', 'badge badge-admin', 'ADMIN')
+                : el('span', 'badge badge-mod', 'MOD'));
+        }
+        details.appendChild(name);
+
+        const presence = el('div', 'user-hovercard-row');
+        presence.style.marginTop = '2px';
+        presence.appendChild(el('span', 'presence-dot ' + (d.online ? 'status-online' : 'status-offline')));
+        presence.appendChild(document.createTextNode(' ' + (d.online ? 'Online' : 'Offline')));
+        details.appendChild(presence);
+        head.appendChild(avatar);
+        head.appendChild(details);
+        fragment.appendChild(head);
+
+        if (d.status_message) {
+            const emoji = d.status_emoji ? String(d.status_emoji) + ' ' : '';
+            fragment.appendChild(el('div', 'user-hovercard-row', emoji + String(d.status_message)));
+        }
+        fragment.appendChild(el('div', 'user-hovercard-row', 'Member since ' + (d.member_since || '')));
+        return fragment;
     }
 
     function position(target) {
@@ -795,7 +810,7 @@ function showToast(title, message, bgColor) {
         const c = ensureCard();
         const show = (d) => {
             if (currentId !== id) return;
-            c.innerHTML = render(d);
+            c.replaceChildren(render(d));
             position(target);
             c.classList.add('visible');
         };
