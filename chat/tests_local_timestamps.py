@@ -224,6 +224,15 @@ class SlashCommandTimeTests(TestCase):
 
 
 NODE_HARNESS = r'''
+// Freeze the clock so these fixed December 17 timestamps remain "today".
+class FixedDate extends Date {
+  constructor(...args) {
+    if (args.length === 0) super('2026-12-17T20:00:00+00:00');
+    else super(...args);
+  }
+  static now() { return Date.parse('2026-12-17T20:00:00+00:00'); }
+}
+globalThis.Date = FixedDate;
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const start = src.indexOf('// Local-time rendering for <time');
