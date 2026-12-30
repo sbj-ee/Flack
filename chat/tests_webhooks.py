@@ -26,6 +26,35 @@ SECRET = 'webhook-test-secret'  # pragma: allowlist secret
 HOOK_URL = 'https://hooks.example.com/flack'
 
 
+_dns_patcher = None
+
+
+def setUpModule():
+    """Resolve hostnames to a public address without real DNS; IP literals
+    keep their own address."""
+    global _dns_patcher
+    real = socket.getaddrinfo
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        if isinstance(host, (bytes, bytearray)):
+            host = host.decode()
+        if host is None or host == 'localhost':
+            host = '127.0.0.1'
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', port or 443))]
+        return real(host, port, *args, **kwargs)
+
+    _dns_patcher = mock.patch('socket.getaddrinfo', side_effect=fake_getaddrinfo)
+    _dns_patcher.start()
+
+
+def tearDownModule():
+    if _dns_patcher is not None:
+        _dns_patcher.stop()
+
+
 def _client(user=None):
     c = Client()
     if user is not None:
