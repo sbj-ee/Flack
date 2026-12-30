@@ -453,7 +453,7 @@ class AdminActionHardeningTests(DNSTestCase):
         with self.assertLogs('flack.events', level='INFO') as logs:
             self.act('create_user', new_username='newbie', new_password=PW)
             newbie = User.objects.get(username='newbie')
-            self.act('reset_password', user=newbie, new_password='Another-Long-Password-927!')
+            self.act('reset_password', user=newbie, new_password='Another-Long-Password-927!')  # pragma: allowlist secret
             for action in ('add', 'remove', 'ban', 'unban'):
                 self.act(action, user=newbie, group_id=group.id)
             self.act('delete_user', user=newbie)
