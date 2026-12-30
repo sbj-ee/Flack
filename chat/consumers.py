@@ -20,18 +20,31 @@ logger = logging.getLogger(__name__)
 
 # Async Redis connection (lazily initialized)
 _redis_pool = None
+_redis_retry_at = 0.0
+REDIS_RETRY_COOLDOWN = 30  # seconds
 
 async def get_redis():
-    """Get or create async Redis connection."""
-    global _redis_pool
-    if _redis_pool is None:
+    """Get or create async Redis connection, retrying after a failure cooldown."""
+    global _redis_pool, _redis_retry_at
+    if _redis_pool is None or (_redis_pool is False and time.monotonic() >= _redis_retry_at):
+        client = None
         try:
             from .redis_config import redis_params
-            _redis_pool = aioredis.Redis(**redis_params())
-            await _redis_pool.ping()
+            client = aioredis.Redis(**redis_params())
+            _redis_pool = client
+            await client.ping()
         except Exception as e:
-            logger.warning("Redis not connected; presence features disabled. Error: %s", e)
-            _redis_pool = False  # Mark as failed so we don't retry repeatedly
+            logger.warning(
+                "Redis not connected; presence features disabled, retrying in %ss. Error: %s",
+                REDIS_RETRY_COOLDOWN, e,
+            )
+            _redis_pool = False
+            _redis_retry_at = time.monotonic() + REDIS_RETRY_COOLDOWN
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:
+                    pass
     return _redis_pool if _redis_pool else None
 
 # A connection whose liveness timestamp hasn't been refreshed within this many

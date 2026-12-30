@@ -2,28 +2,38 @@ from datetime import date
 
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
+from django.contrib.admin.forms import AdminAuthenticationForm
 from .models import Message, Channel, US_STATES, UserStatus as _UserStatus
 
 # Minimum age required to register/use the site.
 MINIMUM_AGE = 21
 
 
-class ThrottledAuthenticationForm(AuthenticationForm):
-    """Login form that blocks an IP after too many failed attempts (brute-force
-    protection). The failure counter is incremented by the user_login_failed
-    signal and cleared on success."""
+class LoginThrottleMixin:
+    """Block login after too many failed attempts for an (IP, username) pair
+    or from one IP overall. The counters are incremented by the user_login_failed
+    signal."""
 
     def clean(self):
         from . import limits
         from .geofence import client_ip_from_request
         ip = client_ip_from_request(self.request) if self.request else None
-        if ip and limits.is_login_locked(ip):
-            mins = max(1, (limits.login_lockout_remaining(ip) + 59) // 60)
+        username = self.cleaned_data.get('username')
+        if ip and limits.is_login_locked(ip, username):
+            mins = max(1, (limits.login_lockout_remaining(ip, username) + 59) // 60)
             raise forms.ValidationError(
                 f"Too many failed login attempts. Please try again in about {mins} minute(s).",
                 code='locked_out',
             )
         return super().clean()
+
+
+class ThrottledAuthenticationForm(LoginThrottleMixin, AuthenticationForm):
+    pass
+
+
+class ThrottledAdminAuthenticationForm(LoginThrottleMixin, AdminAuthenticationForm):
+    pass
 
 
 def _age_on(birth_date, today=None):

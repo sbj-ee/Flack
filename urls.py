@@ -8,6 +8,10 @@ from chat.forms import ThrottledAuthenticationForm
 from django.contrib.auth import views as auth_views
 from chat import api_v1, token_views
 
+# Apply the same login lockout to the Django admin sign-in page.
+from chat.forms import ThrottledAdminAuthenticationForm
+admin.site.login_form = ThrottledAdminAuthenticationForm
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('health/', views.health, name='health'),
