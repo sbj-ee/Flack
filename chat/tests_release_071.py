@@ -235,7 +235,10 @@ class Release071BugTests(Fixture, TestCase):
         resp = self.client.get(reverse('api_tokens'))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode()
-        self.assertIn('<script src="/static/chat/api_tokens.js" defer><\/script>', html)
+        scripts = [attrs for tag, attrs in elements(html) if tag == 'script' and attrs.get('src') == '/static/chat/api_tokens.js']
+        self.assertEqual(len(scripts), 1)
+        self.assertIn('defer></' + 'script>', html)
+        self.assertNotIn('<' + chr(92) + '/script>', html)
 
     def test_admin_pagination_encodes_search_query(self):
         query = 'a&b #c'
