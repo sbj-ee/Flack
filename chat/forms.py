@@ -174,6 +174,11 @@ def _timezone_choices():
 
 
 class UserProfileForm(forms.ModelForm):
+    avatar_preset = forms.ChoiceField(
+        choices=[('', 'None')] + list(UserStatus.AVATAR_PRESET_CHOICES),
+        required=False,
+        help_text="Name of pixel art preset, e.g. 'alien_green'",
+    )
     timezone = forms.ChoiceField(
         choices=_timezone_choices,
         required=False,
