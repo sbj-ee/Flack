@@ -2,7 +2,7 @@
 
 Flack is a real-time chat application built with Django and Django Channels, featuring a modern dark-mode interface and instant messaging capabilities.
 
-**Current version: v0.7.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
+**Current version: v0.9.0.** The version comes from the [`VERSION`](VERSION) file (`settings.APP_VERSION`, which `FLACK_VERSION` can override). It is shown at the top-right inside the card on every page and returned by the `/health/` endpoint.
 
 ## ✨ Features
 
@@ -27,7 +27,7 @@ Flack is a real-time chat application built with Django and Django Channels, fea
 - **Mute & Do-Not-Disturb**: Mute notifications for a specific channel, or switch on Do-Not-Disturb to silence everything.
 - **Unread Divider**: A "New messages" line marks where you left off, and the view jumps there on open.
 - **Live Unread Badges**: The channel list shows an unread count badge on each channel and DM. Inside a room, the **Back to Channels** button shows how many unread messages are waiting in your other channels. Both update live over the WebSocket (`channel_activity` event) without a reload. Muted channels show no badge and are left out of the totals, and the server only sends activity for channels you can access.
-- **App Version**: Every page shows the app version (e.g. `v0.7.0`) at the top-right inside the card. `/health/` reports it as JSON.
+- **App Version**: Every page shows the app version (e.g. `v0.9.0`) at the top-right inside the card. `/health/` reports it as JSON.
 - **Multiple Channels**: Create and join different chat rooms.
 - **Group Access Control**: Restrict channels to specific user groups (managed by admins); only members of a group can access — or assign a new channel to — that group.
 - **Group Access Requests**: Users can request to join a group; admins are notified in real time and review pending requests in the dashboard, approving (one click adds the member) or denying — with the requester notified of the outcome.
@@ -231,7 +231,7 @@ curl -X POST https://flack.example.com/api/v1/channels/1/messages/ \
 - **Geo**: `geoip2` (MaxMind GeoLite2) for IP location, `geonamescache` for place-name geocoding
 - **Frontend**: Vanilla JavaScript, CSS3, HTML5
 - **Frontend libraries** (vendored, see [`chat/static/chat/vendor/`](chat/static/chat/vendor/README.md)): marked 18.4.2 (Markdown), DOMPurify 3.5.1 (sanitization), highlight.js 11.9.0 (code highlighting), emoji-picker-element 1.30.2 with emoji-picker-element-data 1.9.0
-- **Version**: v0.7.0 ([`VERSION`](VERSION))
+- **Version**: v0.9.0 ([`VERSION`](VERSION))
 - **Backend libraries**: `requests` + `beautifulsoup4` (link-preview OpenGraph fetching)
 
 ## 📋 Prerequisites
