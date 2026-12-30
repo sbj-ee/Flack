@@ -36,6 +36,15 @@
                 <option value="read">Read-only (GET only)</option>
             </select>
         </label>
+        <label>Expires
+            <select name="expires_in_days">
+                <option value="">Never</option>
+                <option value="7">In 7 days</option>
+                <option value="30">In 30 days</option>
+                <option value="90">In 90 days</option>
+                <option value="365">In 365 days</option>
+            </select>
+        </label>
         <button type="submit">Create token</button>
     </form>
 
@@ -53,7 +62,7 @@
                 <td>{% if t.scope == 'read' %}Read-only{% else %}Full access{% endif %}</td>
                 <td>{{ t.created_at|date:"Y-m-d H:i" }}</td>
                 <td>{% if t.last_used_at %}{{ t.last_used_at|date:"Y-m-d H:i" }}{% else %}Never{% endif %}</td>
-                <td>{% if t.revoked_at %}Revoked {{ t.revoked_at|date:"Y-m-d H:i" }}{% else %}Active{% endif %}</td>
+                <td>{% if t.revoked_at %}Revoked {{ t.revoked_at|date:"Y-m-d H:i" }}{% elif t.is_expired %}Expired {{ t.expires_at|date:"Y-m-d H:i" }}{% elif t.expires_at %}Active (expires {{ t.expires_at|date:"Y-m-d H:i" }}){% else %}Active{% endif %}</td>
                 <td>
                     {% if not t.revoked_at %}
                     <form method="post" action="{% url 'api_token_revoke' t.id %}">
